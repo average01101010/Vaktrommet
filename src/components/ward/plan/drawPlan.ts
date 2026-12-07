@@ -401,7 +401,7 @@ function drawOneFigure(ctx: Ctx, v: View, f: PlanFigure, time: number): void {
   })
 }
 
-function drawPendants(sc: Scene): void {
+export function drawPendants(sc: Scene): void {
   const { ctx, v, L } = sc
   for (const p of sc.pendants) {
     if (!sc.near(p.x, p.y, 2)) continue
@@ -435,7 +435,7 @@ function drawPendants(sc: Scene): void {
 const LIGHT_SCALE = 0.3
 
 /** Mørket om kvelden og natta, med hull og varmt skjær der lampene lyser. */
-function applyLighting(sc: Scene, canvas: HTMLCanvasElement, lc: Ctx): void {
+export function applyLighting(sc: Scene, canvas: HTMLCanvasElement, lc: Ctx): void {
   const { ctx, v, L } = sc
   if (L.dark < 0.01 && L.warm < 0.01) return
   const q = LIGHT_SCALE

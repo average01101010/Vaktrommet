@@ -27,6 +27,8 @@ Spilleren skal eie avdelingen sin: plassere møbler fritt på et rutenett i alle
 
 ### Fase 0 – Prøverom
 
+**Status 7. desember 2026:** bygd og tilgjengelig under «Prøverom» på avdelingsfanen. Venter på utprøving på mobil før vi avgjør veien videre.
+
 Ett beboerrom på rutenett. Formålet er å teste det som er usikkert før resten bygges.
 
 - Rutenett i rommet (om lag 4 × 6 ruter) med plassering, snuing, flytting og fjerning med finger og mus.

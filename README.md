@@ -66,6 +66,20 @@ supabase/migrations/   Databaseskjema (ikke kjørt automatisk)
   fagbøker, Kaffekopper og inntil tre ansatte, og bygger opp neste enhet med høyere terskler.
   Alle fem avdelingstyper kan velges – også sykehjemsavdelingen på nytt, for å løfte fagboka videre.
 
+## Prøverommet (møblering, fase 0)
+
+Under «Prøverom» på avdelingsfanen ligger ett beboerrom på rutenett der møbler kan settes ut, flyttes, snus og fjernes, mens en beboer bruker det som står der. Det er første steg i planen i `docs/plan-moblering.md` og er ikke koblet til spilltilstanden – innredningen lagres for seg i nettleseren.
+
+- **Oppskrifter** (`src/components/ward/furni/types.ts`, `catalog/`): et møbel er ren data – deler, fotavtrykk i ruter, og punkter for å sitte, ligge og lyse. ID-en er fast (`familie.navn`) og gjenbrukes aldri. Farger peker på møbelets palett, og dekor velges fra et navngitt utvalg (`decos.ts`), så oppskriftene tåler å lagres som JSON.
+- **Byggeklosser** (`shapes.ts`): i tillegg til rette bokser finnes sylinder og kjegle (også skrå), avsmalnende boks, mangekant trukket rett opp, og et omriss trukket ut langs en akse. Det er disse som gir dreide bein, buede gavler, svungne fronter og tilbakelente rygger.
+- **Rotasjon** (`render.ts`): oppskriften skrives én vei; motoren snur den i kvarte omdreininger. Dekor følger flatene rundt, og det som ligger høyere tegnes senere, så puter og duker havner riktig uansett retning.
+- **Rutenettet** (`room.ts`): rene funksjoner for plassering, kollisjon, veifinning og om rommet virker. Døra må stå fri, tepper ligger i et eget lag under møblene, og et beboerrom må ha en seng man kan nå fra døra.
+- **Beboeren** (`resident.ts`): finner veien rute for rute, setter seg i stoler og legger seg i senger, og reiser seg om møbelet flyttes.
+- **Innsyn** (`drawRoom.ts`): høye møbler som står foran beboeren eller møbelet man holder, blir gjennomsiktige.
+- **Miniatyrer og kontaktark** (`thumb.ts`): tegnes av spillet selv med samme kode som rommet. Kontaktarket viser hvert møbel i fire retninger, med figur og om natta, og brukes til å kontrollere nye møbler.
+
+Katalogen har 17 møbler: seng, stol, nattbord, lampe og kommode i tre stilfamilier (Furuhytta, Teak fra 60-tallet, Bestemors stue), pluss plante og fillerye.
+
 ## Avdelingskartet
 
 Hjem-skjermen viser hele avdelingen som et 2.5D-diorama i samme stil som vaktrommet (`src/components/ward/WardMap.tsx`): en korridor med fellesrom i vest og **ett rom per beboer** i øst. Kartet kan dras, knipes og zoomes, og et trykk på et rom åpner det. Det står ingen navn i bildet – rommene skal kjennes igjen på innredningen.

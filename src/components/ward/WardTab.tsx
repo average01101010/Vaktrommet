@@ -25,6 +25,7 @@ import type { SceneNote } from './scene/layout'
 import { WardScene } from './WardScene'
 import { WardMap } from './WardMap'
 import { RoomSheet } from './RoomSheet'
+import { ProtoRoom } from './ProtoRoom'
 import type { PlanRoom } from './plan/floorPlan'
 
 const SHIFT_ICON: Record<ShiftId, IconName> = { dag: 'sol', aften: 'kveld', natt: 'mane' }
@@ -58,7 +59,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   const [showRotation, setShowRotation] = useState(false)
   const [showAvvik, setShowAvvik] = useState(false)
   // Kartet over hele avdelingen er utgangspunktet; vaktrommet er nærbildet.
-  const [view, setView] = useState<'kart' | 'vaktrom'>('kart')
+  const [view, setView] = useState<'kart' | 'vaktrom' | 'prove'>('kart')
   const [room, setRoom] = useState<PlanRoom | null>(null)
   const [followed, setFollowed] = useState<string | null>(null)
   const openStatus = avvikCheckStatus(game.ward.openAvvik)
@@ -119,7 +120,11 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               shift === 'dag' ? 'bg-[#FBF7EE]' : shift === 'aften' ? 'bg-[#F6E8D6]' : 'bg-[#DCDDE6]',
             )}
           />
-          {view === 'kart' ? (
+          {view === 'prove' ? (
+            <div className="relative">
+              <ProtoRoom minute={game.minute} lastTickAt={game.lastTickAt} />
+            </div>
+          ) : view === 'kart' ? (
             <WardMap
               className="relative aspect-[10/8] w-full sm:aspect-[10/7]"
               minute={game.minute}
@@ -174,7 +179,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           </div>
           <div className="absolute top-11 left-2.5 flex flex-col items-start gap-1.5 sm:top-12 sm:left-3">
             <div className="flex rounded-full bg-papir/92 p-0.5 text-[11.5px] font-extrabold shadow-kort backdrop-blur" role="tablist" aria-label="Visning">
-              {(['kart', 'vaktrom'] as const).map((id) => (
+              {(['kart', 'vaktrom', 'prove'] as const).map((id) => (
                 <button
                   key={id}
                   role="tab"
@@ -182,7 +187,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
                   onClick={() => setView(id)}
                   className={cx('rounded-full px-2.5 py-1 transition-colors', view === id ? 'bg-skog text-white' : 'text-blekk-2')}
                 >
-                  {id === 'kart' ? 'Avdelingen' : 'Vaktrommet'}
+                  {id === 'kart' ? 'Avdelingen' : id === 'vaktrom' ? 'Vaktrommet' : 'Prøverom'}
                 </button>
               ))}
             </div>
@@ -195,7 +200,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               </button>
             )}
           </div>
-          {ev.present.length === 0 && (
+          {view !== 'prove' && ev.present.length === 0 && (
             <button
               onClick={onGoToRoster}
               className="absolute inset-x-6 bottom-8 animate-inn rounded-2xl bg-fare px-4 py-2.5 text-center text-[13px] font-bold text-white shadow-loft"
@@ -204,7 +209,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
             </button>
           )}
           {/* Framdrift i vakta */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-papir/95 to-papir/0 px-3 pt-5 pb-2">
+          <div className={cx('pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-papir/95 to-papir/0 px-3 pt-5 pb-2', view === 'prove' && 'hidden')}>
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blekk/10">
               <div className="h-full rounded-full bg-skog transition-[width] duration-1000 ease-linear" style={{ width: `${shiftProgress(live) * 100}%` }} />
             </div>

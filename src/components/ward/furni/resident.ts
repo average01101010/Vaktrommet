@@ -1,0 +1,202 @@
+import { liePoint, sitPoint } from './render'
+import { accessTiles, blockedTiles, findPath, reachable, type Defs, type RoomShape } from './room'
+import { TILE, type Placement, type V2, type V3 } from './types'
+
+/**
+ * Beboeren i prøverommet. Hun finner selv veien mellom møblene, rute for
+ * rute, og bruker det som står der: setter seg i stolen, legger seg i senga
+ * og stopper opp ved kommoden eller planta. Flyttes et møbel mens hun bruker
+ * det, reiser hun seg og finner noe annet å gjøre.
+ */
+export type Pose = 'gaar' | 'staar' | 'sitter' | 'ligger'
+
+const center = (t: V2): V2 => [(t[0] + 0.5) * TILE, (t[1] + 0.5) * TILE]
+const tileKey = (t: V2) => `${t[0]},${t[1]}`
+
+export class RoomResident {
+  x: number
+  y: number
+  z = 0
+  tile: V2
+  pose: Pose = 'staar'
+  flip: 1 | -1 = 1
+  phase = 0
+  /** Retningen hodet peker når hun ligger. */
+  head: V2 = [0, -1]
+  /** Møbelet hun er på vei til eller bruker. */
+  target: number | null = null
+  private path: V2[] = []
+  private wait = 1.5
+  private using: string | null = null
+  private last: number | null = null
+  speed = 0.95
+
+  constructor(readonly room: RoomShape) {
+    this.tile = [...room.door] as V2
+    ;[this.x, this.y] = center(this.tile)
+  }
+
+  /** Send henne til et bestemt møbel (spilleren trykket på det). */
+  goTo(uid: number, placements: Placement[], defs: Defs): boolean {
+    return this.head_to(uid, placements, defs)
+  }
+
+  private signature(p: Placement): string {
+    return `${p.uid}|${p.x}|${p.y}|${p.rot}`
+  }
+
+  private standUp(): void {
+    ;[this.x, this.y] = center(this.tile)
+    this.z = 0
+    this.pose = 'staar'
+    this.using = null
+    this.target = null
+    this.path = []
+  }
+
+  private head_to(uid: number, placements: Placement[], defs: Defs): boolean {
+    const p = placements.find((q) => q.uid === uid)
+    const def = p && defs[p.id]
+    if (!p || !def || def.layer === 'gulv') return false
+    const blocked = blockedTiles(placements, defs)
+    for (const tile of accessTiles(this.room, def, p, blocked)) {
+      const path = findPath(this.room, blocked, this.tile, tile)
+      if (!path) continue
+      if (this.pose === 'sitter' || this.pose === 'ligger') this.standUp()
+      this.path = path
+      this.target = uid
+      this.using = null
+      this.pose = path.length ? 'gaar' : 'staar'
+      this.wait = 0
+      return true
+    }
+    return false
+  }
+
+  update(dt: number, placements: Placement[], defs: Defs): void {
+    const blocked = blockedTiles(placements, defs)
+
+    // Møbelet hun brukte er flyttet eller borte: opp og stå.
+    if (this.using) {
+      const p = placements.find((q) => q.uid === this.target)
+      if (!p || this.signature(p) !== this.using) this.standUp()
+    }
+    // Noe er satt der hun står: gå til nærmeste ledige rute.
+    if (blocked.has(tileKey(this.tile))) {
+      const free = this.nearestFree(blocked)
+      if (free) {
+        this.tile = free
+        this.standUp()
+      }
+    }
+    // Veien er sperret underveis: stopp, og finn på noe nytt.
+    if (this.path.some((t) => blocked.has(tileKey(t)))) {
+      this.path = []
+      this.target = null
+      this.pose = 'staar'
+      this.wait = 0.4
+    }
+
+    if (this.path.length > 0) {
+      this.pose = 'gaar'
+      let budget = this.speed * dt
+      while (budget > 0 && this.path.length > 0) {
+        const [tx, ty] = center(this.path[0])
+        const dx = tx - this.x
+        const dy = ty - this.y
+        const dist = Math.hypot(dx, dy)
+        // På skjermen går +x mot høyre og +y mot venstre.
+        if (Math.abs(dx - dy) > 0.01) this.flip = dx - dy > 0 ? 1 : -1
+        if (dist <= budget) {
+          this.x = tx
+          this.y = ty
+          this.tile = this.path.shift()!
+          budget -= dist
+        } else {
+          this.x += (dx / dist) * budget
+          this.y += (dy / dist) * budget
+          budget = 0
+        }
+      }
+      this.phase += dt * 7
+      if (this.path.length === 0) this.arrive(placements, defs)
+      return
+    }
+
+    this.wait -= dt
+    if (this.wait > 0) return
+    if (this.pose === 'sitter' || this.pose === 'ligger') this.standUp()
+    this.pickNext(placements, defs, blocked)
+  }
+
+  private arrive(placements: Placement[], defs: Defs): void {
+    const p = placements.find((q) => q.uid === this.target)
+    const def = p && defs[p.id]
+    this.pose = 'staar'
+    if (!p || !def) {
+      this.target = null
+      this.wait = 1
+      return
+    }
+    const ox = p.x * TILE
+    const oy = p.y * TILE
+    const seat: V3 | null = sitPoint(def, ox, oy, p.rot)
+    const bed = liePoint(def, ox, oy, p.rot)
+    this.last = p.uid
+    if (seat) {
+      ;[this.x, this.y, this.z] = seat
+      this.pose = 'sitter'
+      this.wait = 6 + Math.random() * 4
+      this.using = this.signature(p)
+    } else if (bed) {
+      ;[this.x, this.y, this.z] = bed.at
+      this.head = bed.head
+      this.pose = 'ligger'
+      this.wait = 7 + Math.random() * 4
+      this.using = this.signature(p)
+    } else {
+      // Ser på planta, retter på duken: snu deg mot møbelet.
+      const mx = (p.x + 0.5) * TILE - this.x
+      const my = (p.y + 0.5) * TILE - this.y
+      this.flip = mx - my >= 0 ? 1 : -1
+      this.wait = 2.5 + Math.random() * 2
+      this.target = null
+    }
+  }
+
+  private pickNext(placements: Placement[], defs: Defs, blocked: Map<string, number>): void {
+    const usable = placements.filter((p) => defs[p.id] && defs[p.id].layer !== 'gulv' && p.uid !== this.last)
+    // Stol og seng trekker mest, men hun rusler også bort til resten.
+    const weighted = usable.flatMap((p) => (defs[p.id].sit || defs[p.id].lie ? [p, p, p] : [p]))
+    for (let tries = 0; tries < 4 && weighted.length > 0; tries++) {
+      const pick = weighted[Math.floor(Math.random() * weighted.length)]
+      if (this.head_to(pick.uid, placements, defs)) return
+    }
+    // Ingenting å bruke: en liten tur på gulvet.
+    const open = [...reachable(this.room, blocked, this.tile)].filter((k) => k !== tileKey(this.tile))
+    this.last = null
+    if (open.length === 0) {
+      this.wait = 2
+      return
+    }
+    const [tx, ty] = open[Math.floor(Math.random() * open.length)].split(',').map(Number)
+    this.path = findPath(this.room, blocked, this.tile, [tx, ty]) ?? []
+    this.target = null
+    this.wait = 1.5 + Math.random() * 2
+  }
+
+  private nearestFree(blocked: Map<string, number>): V2 | null {
+    let best: V2 | null = null
+    let bestDist = Infinity
+    for (let x = 0; x < this.room.cols; x++)
+      for (let y = 0; y < this.room.rows; y++) {
+        if (blocked.has(`${x},${y}`)) continue
+        const d = Math.abs(x - this.tile[0]) + Math.abs(y - this.tile[1])
+        if (d < bestDist) {
+          bestDist = d
+          best = [x, y]
+        }
+      }
+    return best
+  }
+}

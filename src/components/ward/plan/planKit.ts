@@ -636,11 +636,12 @@ export function sofa(sc: Scene, x: number, y: number, len: number, facing: 'e' |
 function leafBlob(ctx: Ctx, x: number, y: number, r: number, color: string, time: number, sway = 1): void {
   const s = Math.sin(time * 1.1 + x * 0.05) * r * 0.06 * sway
   ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.arc(x + s, y, r, 0, Math.PI * 2)
-  ctx.arc(x - r * 0.7 + s * 0.6, y + r * 0.5, r * 0.72, 0, Math.PI * 2)
-  ctx.arc(x + r * 0.75 + s * 0.6, y + r * 0.45, r * 0.7, 0, Math.PI * 2)
-  ctx.fill()
+  // Hver klynge fylles for seg, ellers blir det hakk der sirklene møtes.
+  for (const [dx, dy, k] of [[s, 0, 1], [-r * 0.7 + s * 0.6, r * 0.5, 0.72], [r * 0.75 + s * 0.6, r * 0.45, 0.7]]) {
+    ctx.beginPath()
+    ctx.arc(x + dx, y + dy, r * k, 0, Math.PI * 2)
+    ctx.fill()
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.14)'
   ctx.beginPath()
   ctx.arc(x - r * 0.25 + s, y - r * 0.25, r * 0.45, 0, Math.PI * 2)
