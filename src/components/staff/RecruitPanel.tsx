@@ -1,177 +1,142 @@
-import { useState } from 'react'
-import { BALANCE, RARITY, RARITY_ORDER } from '@/data/balance'
+import { useMemo, useState } from 'react'
+import { BALANCE, RARITY } from '@/data/balance'
 import { BANNER_ORDER, BANNERS } from '@/data/economy'
-import { recruitCost } from '@/engine/actions'
-import { cx, fmtInt } from '@/lib/format'
+import { PROFESSIONS, SKILLS, TRAITS } from '@/data/professions'
+import { applicantCost, applicantsFor, applicantsUntil } from '@/engine/actions'
+import { gameMinutesToRealMs } from '@/engine/time'
+import { cx, fmtDuration, fmtInt } from '@/lib/format'
 import { useGame } from '@/store/gameStore'
 import { useGameState } from '@/store/selectors'
-import type { BannerId, StaffId } from '@/types'
-import { Amount, Chip } from '../ui/bits'
+import type { BannerId, StaffId, StaffMember } from '@/types'
+import { Amount, Chip, CupPrice } from '../ui/bits'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
-import { IdCard } from './IdCard'
+import { Avatar } from './Avatar'
+import { IdCard, topSkills } from './IdCard'
 
-const RARITY_DOT: Record<string, string> = {
-  vanlig: '#A7AEAF',
-  erfaren: '#2B5B6C',
-  spesialist: '#D97736',
-  ildsjel: '#E3B341',
+const RARITY_TONE: Record<string, string> = {
+  vanlig: 'bg-blekk/[0.07] text-blekk-2',
+  erfaren: 'bg-petrol-soft text-petrol',
+  spesialist: 'bg-rav-soft text-rav-2',
+  ildsjel: 'bg-[#FBE9B8] text-[#8A6410]',
 }
 
-const pct = (v: number) => `${(v * 100).toFixed(v < 0.01 ? 1 : v < 0.1 ? 1 : 0).replace('.', ',')} %`
+/** Én søker: hvem det er, hva vedkommende kan, og hva det koster. */
+function Applicant({ staff, price, cups, disabled, onHire }: { staff: StaffMember; price: number; cups: boolean; disabled: boolean; onHire: () => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-papir/80 p-2.5">
+      <Avatar avatar={staff.avatar} profession={staff.profession} className="h-14 w-14 shrink-0 rounded-xl" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-[14px] font-extrabold">{staff.name}</span>
+          <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold', RARITY_TONE[staff.rarity])}>{RARITY[staff.rarity].name}</span>
+        </div>
+        <div className="text-[12px] text-blekk-2">{PROFESSIONS[staff.profession].name}</div>
+        <div className="mt-0.5 truncate text-[12px] font-bold text-blekk-2">
+          {topSkills(staff, 3)
+            .map((s) => `${SKILLS[s].name} ${staff.skills[s]}`)
+            .join(' · ')}
+        </div>
+        {staff.trait && <div className="truncate text-[11.5px] text-blekk-3">{TRAITS[staff.trait].name}</div>}
+      </div>
+      <button className={cx('knapp shrink-0 flex-col !gap-0.5 !px-3 !py-2 !text-[12.5px]', cups ? 'knapp-rav' : 'knapp-primar')} disabled={disabled} onClick={onHire}>
+        Ansett
+        {cups ? (
+          <CupPrice cups={price} size={12} className="text-[11.5px]" />
+        ) : (
+          <Amount kind="budget" size={12} className="text-[11.5px] [&_svg]:text-krem/85">
+            {fmtInt(price)}
+          </Amount>
+        )}
+      </button>
+    </div>
+  )
+}
 
 export function RecruitPanel({ onOpenStaff }: { onOpenStaff: (id: StaffId) => void }) {
   const game = useGameState()
-  const [revealed, setRevealed] = useState<StaffId | null>(null)
-  const [revealKey, setRevealKey] = useState(0)
-  const { recruit, rerollRecruit } = useGame.getState()
+  const [hiredId, setHiredId] = useState<StaffId | null>(null)
+  const { recruit, refreshApplicants } = useGame.getState()
   const full = game.staffOrder.length >= BALANCE.staffCap
-  const last = game.monetization.gacha.lastPull
-
-  const pull = (banner: BannerId) => {
-    const id = recruit(banner)
-    if (id) {
-      setRevealed(id)
-      setRevealKey((k) => k + 1)
-    }
-  }
-
-  const hired = revealed ? game.staff[revealed] : null
-  const canReroll = Boolean(hired && last && last.staffId === hired.id && !last.rerolled)
+  const until = applicantsUntil(game)
+  const lists = useMemo(
+    () => Object.fromEntries(BANNER_ORDER.map((id) => [id, applicantsFor(game, id)])) as Record<BannerId, StaffMember[]>,
+    [game.createdAt, until, game.monetization.recruiting.rounds],
+  )
+  const hired = hiredId ? game.staff[hiredId] : null
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between px-0.5">
-        <p className="text-[13px] text-blekk-2">Lys ut stillinger og trekk nye kolleger. Sannsynlighetene står på hver utlysning.</p>
+      <div className="flex items-center justify-between gap-3 px-0.5">
+        <p className="text-[13px] text-blekk-2">Se hvem som har søkt, og velg den dere trenger. Nye søkere om {fmtDuration(gameMinutesToRealMs(until - game.minute))}.</p>
         <Chip tone={full ? 'bad' : 'neutral'} className="shrink-0 font-mono">
           <Icon name="folk" size={12} /> {game.staffOrder.length}/{BALANCE.staffCap}
         </Chip>
       </div>
+      {full && <p className="rounded-xl bg-fare-soft px-3 py-2 text-[12.5px] font-bold text-fare">Staben er full. Avslutt et arbeidsforhold før du ansetter flere.</p>}
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         {BANNER_ORDER.map((id) => {
           const b = BANNERS[id]
-          const cost = recruitCost(game, id)
-          const affordable = game.resources[b.cost.currency] >= cost
-          const premium = b.cost.currency === 'kaffekopper'
-          const pity = game.monetization.gacha.pity[id]
+          const cups = b.currency === 'kaffekopper'
           return (
-            <div
+            <section
               key={id}
-              className={cx(
-                'relative overflow-hidden rounded-[1.1rem] border p-4 shadow-kort',
-                premium ? 'border-rav/30 bg-gradient-to-br from-[#FFF6EA] to-rav-soft' : 'border-blekk/[0.07] bg-papir',
-              )}
+              aria-label={b.name}
+              className={cx('rounded-[1.1rem] border p-3.5 shadow-kort', cups ? 'border-rav/30 bg-gradient-to-br from-[#FFF6EA] to-rav-soft' : 'border-blekk/[0.07] bg-krem')}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-3 px-0.5">
                 <div>
-                  <div className="etikett">{premium ? 'Rekrutteringspakke' : 'Standard'}</div>
-                  <h3 className="mt-0.5 text-lg leading-tight font-extrabold tracking-tight">{b.name}</h3>
+                  <h3 className="text-[17px] leading-tight font-extrabold tracking-tight">{b.name}</h3>
+                  <p className="mt-0.5 text-[12.5px] text-blekk-2">{b.blurb}</p>
                 </div>
-                <div
-                  className={cx(
-                    'grid h-10 w-10 shrink-0 place-items-center rounded-xl',
-                    premium ? 'bg-rav text-white' : 'bg-skog-soft text-skog',
-                  )}
-                >
-                  <Icon name={premium ? 'stjerner' : 'folk'} size={20} />
-                </div>
+                <button className="shrink-0 rounded-full bg-papir px-2.5 py-1.5 text-[11.5px] font-bold text-blekk-2" onClick={() => void refreshApplicants(id)}>
+                  Nye nå <span className="text-rav-2">· reklame</span>
+                </button>
               </div>
-              <p className="mt-1 text-[12.5px] text-blekk-2">{b.blurb}</p>
-
-              {/* Droprates */}
-              <div className="mt-3 overflow-hidden rounded-xl border border-blekk/[0.08] bg-papir/70">
-                <div className="flex h-2">
-                  {RARITY_ORDER.map((r) => (
-                    <div key={r} style={{ width: `${b.rates[r] * 100}%`, background: RARITY_DOT[r] }} />
-                  ))}
-                </div>
-                <div className="grid grid-cols-4 divide-x divide-blekk/[0.07] text-center">
-                  {RARITY_ORDER.map((r) => (
-                    <div key={r} className="px-1 py-1.5">
-                      <div className="font-mono text-[12px] font-extrabold">{pct(b.rates[r])}</div>
-                      <div className="flex items-center justify-center gap-1 text-[9.5px] font-bold text-blekk-3">
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ background: RARITY_DOT[r] }} />
-                        {RARITY[r].name}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              <div className="mt-2.5 space-y-2">
+                {lists[id].map((a, i) => {
+                  const price = applicantCost(game, id, a.rarity)
+                  return (
+                    <Applicant
+                      key={`${a.badgeNo}-${i}`}
+                      staff={a}
+                      price={price}
+                      cups={cups}
+                      disabled={full || game.resources[b.currency] < price}
+                      onHire={() => setHiredId(recruit(id, i))}
+                    />
+                  )
+                })}
               </div>
-              {b.pity && (
-                <p className="mt-1.5 text-[11px] font-semibold text-rav-2">
-                  Garanti: {RARITY[b.pity.rarity].name} eller bedre om{' '}
-                  <span className="font-mono font-bold">{b.pity.pulls - pity}</span> trekk
-                </p>
-              )}
-
-              <button
-                className={cx('knapp mt-3 w-full', premium ? 'knapp-rav' : 'knapp-primar')}
-                disabled={!affordable || full}
-                onClick={() => pull(id)}
-              >
-                {full ? 'Staben er full' : 'Lys ut stilling'}
-                {!full && (
-                  <Amount kind={b.cost.currency} className="[&_svg]:text-white/90">
-                    {fmtInt(cost)}
-                  </Amount>
-                )}
-              </button>
-            </div>
+            </section>
           )
         })}
       </div>
 
-      <Sheet open={Boolean(hired)} onClose={() => setRevealed(null)} title="Ny kollega!">
+      <Sheet open={Boolean(hired)} onClose={() => setHiredId(null)} title="Ny kollega!">
         {hired && (
           <div className="flex flex-col items-center">
-            <p className="mb-2 text-center text-[13px] text-blekk-2">
-              {hired.rarity === 'ildsjel'
-                ? 'En ekte ildsjel! Slike vokser ikke på trær.'
-                : hired.rarity === 'spesialist'
-                  ? 'En spesialist takket ja. Det merkes på fagmiljøet.'
-                  : 'Kontrakten er signert og nøkkelkortet laminert.'}
-            </p>
-            <div key={revealKey} className="w-48 animate-pop">
+            <p className="mb-2 text-center text-[13px] text-blekk-2">Kontrakten er signert og nøkkelkortet laminert.</p>
+            <div className="w-48 animate-pop">
               <div className="origin-top animate-sving">
                 <IdCard staff={hired} />
               </div>
             </div>
-            <div className="mt-5 grid w-full gap-2">
+            <div className="mt-5 grid w-full grid-cols-2 gap-2">
+              <button className="knapp knapp-primar" onClick={() => setHiredId(null)}>
+                Velkommen
+              </button>
               <button
-                className="knapp knapp-primar w-full"
+                className="knapp knapp-lys"
                 onClick={() => {
-                  setRevealed(null)
+                  const id = hired.id
+                  setHiredId(null)
+                  onOpenStaff(id)
                 }}
               >
-                Velkommen på laget
+                Se detaljer
               </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  className="knapp knapp-lys"
-                  onClick={() => {
-                    const id = hired.id
-                    setRevealed(null)
-                    onOpenStaff(id)
-                  }}
-                >
-                  Se detaljer
-                </button>
-                <button
-                  className="knapp knapp-lys"
-                  disabled={!canReroll}
-                  onClick={async () => {
-                    const id = await rerollRecruit()
-                    if (id) {
-                      setRevealed(id)
-                      setRevealKey((k) => k + 1)
-                    }
-                  }}
-                >
-                  <Icon name="spill" size={13} filled className="shrink-0" /> {canReroll ? 'Ny søker' : 'Allerede byttet'}
-                  {canReroll && <span className="rounded-full bg-rav-soft px-1.5 py-0.5 text-[10px] font-bold text-rav-2">Reklame</span>}
-                </button>
-              </div>
             </div>
           </div>
         )}

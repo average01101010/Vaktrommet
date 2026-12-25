@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { kaffeInKr } from '@/data/economy'
 import { cx } from '@/lib/format'
 import { Icon, type IconName } from './Icon'
 
@@ -175,5 +176,17 @@ export function Toggle({
         />
       </button>
     </div>
+  )
+}
+
+/** Pris i kaffekopper, alltid med hva det svarer til i kroner. */
+export function CupPrice({ cups, className, size = 13 }: { cups: number; className?: string; size?: number }) {
+  return (
+    <span className={cx('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
+      <Amount kind="kaffekopper" size={size} className="[&_svg]:text-current">
+        {cups}
+      </Amount>
+      <span className="text-[0.82em] font-semibold opacity-75">≈ {kaffeInKr(cups)} kr</span>
+    </span>
   )
 }

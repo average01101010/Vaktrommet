@@ -1,5 +1,5 @@
 import type { RosterTemplate } from './roster'
-import type { Profession, Rarity, StaffId } from './staff'
+import type { Profession, Rarity } from './staff'
 
 /** Soft currency: budsjett (kr) og Fagpoeng. Hard currency: Kaffekopper. */
 export interface Resources {
@@ -24,7 +24,7 @@ export interface Reward {
   fagpoengHours?: number
 }
 
-// ---------- Rekruttering (gacha) ----------
+// ---------- Rekruttering ----------
 
 export type BannerId = 'stillingsannonse' | 'fagutlysning'
 
@@ -32,20 +32,19 @@ export interface BannerDef {
   id: BannerId
   name: string
   blurb: string
-  cost: { currency: CurrencyId; amount: number }
-  /** Offentlige droprates, summerer til 1. */
+  currency: CurrencyId
+  /** Hva hver søker koster, etter erfaring. */
+  prices: Record<Rarity, number>
+  /** Hvor ofte de ulike søkerne melder seg, summerer til 1. */
   rates: Record<Rarity, number>
-  /** Garantert minst `rarity` innen `pulls` trekk. */
-  pity?: { pulls: number; rarity: Rarity }
   /** Valgfri vekting av yrker (ellers standardfordeling). */
   professionWeights?: Partial<Record<Profession, number>>
 }
 
-export interface GachaState {
-  pity: Record<BannerId, number>
-  totalPulls: number
-  /** Siste trekk – kan re-rulles én gang via rewarded ad. */
-  lastPull: { banner: BannerId; staffId: StaffId; rerolled: boolean } | null
+export interface RecruitingState {
+  /** Hvor mange ganger lista er fornyet ved ansettelse eller reklame. Søkerne regnes ut av dette og tida. */
+  rounds: Record<BannerId, number>
+  hired: number
 }
 
 // ---------- Sesongpass ----------
@@ -90,7 +89,9 @@ export type AdPlacement = 'dobbel_vaktutbetaling' | 'rekruttering_reroll'
 export interface MonetizationState {
   vip: boolean
   seasonPass: SeasonPassState
-  gacha: GachaState
+  recruiting: RecruitingState
+  /** Driftspoeng som kom av kjøpt tid eller kjøpt pass. Trekkes fra på topplista. */
+  boughtDrift: number
   rosterTemplates: RosterTemplate[]
   /** Antall rewarded ads sett i dag (for evt. dagsgrense). */
   adsWatched: number

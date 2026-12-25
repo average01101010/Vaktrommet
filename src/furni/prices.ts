@@ -1,4 +1,3 @@
-import { SHOP_ITEMS } from '@/data/economy'
 import { FURNI } from './catalog'
 import type { FurniDef } from './types'
 
@@ -9,15 +8,6 @@ import type { FurniDef } from './types'
 export interface Price {
   budget?: number
   kaffekopper?: number
-}
-
-/**
- * Hva et beløp i kaffekopper svarer til i kroner, regnet av den minste (og
- * dyreste) pakka. Vises alltid ved siden av prisen, så ingen må regne selv.
- */
-export function kaffeInKr(cups: number): number {
-  const rates = SHOP_ITEMS.filter((i) => i.kind === 'kaffekopper' && i.priceNok && i.grants?.kaffekopper).map((i) => i.priceNok! / i.grants!.kaffekopper!)
-  return Math.ceil(cups * Math.max(...rates))
 }
 
 const BY_KIND: Record<FurniDef['kind'], number> = {

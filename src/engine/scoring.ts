@@ -3,17 +3,17 @@ import type { GameState, LeaderboardEntry, LifetimeStats, QualityStats } from '@
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 
-/** Driftspoeng for avdelingen du leder nå. */
+/** Hva inntjening er verdt i driftspoeng. */
+export const driftValue = (earned: { fagpoeng?: number; budget?: number }): number => (earned.fagpoeng ?? 0) + (earned.budget ?? 0) / 40
+
+/**
+ * Driftspoeng for avdelingen du leder nå. Oppgraderinger teller ikke, for de
+ * kjøpes; og det som kom av kjøpt tid eller kjøpt pass, trekkes fra. Ingen skal
+ * kunne betale seg oppover lista.
+ */
 export function wardDriftScore(state: GameState): number {
-  let upgradeLevels = 0
-  for (const level of Object.values(state.upgrades)) upgradeLevels += level
-  return Math.floor(
-    state.lifetime.fagpoeng +
-      state.lifetime.budget / 40 +
-      upgradeLevels * 300 +
-      state.tier * 2500 +
-      state.lifetime.dilemmasResolved * 40,
-  )
+  const earned = driftValue(state.lifetime) + state.tier * 2500 + state.lifetime.dilemmasResolved * 40
+  return Math.max(0, Math.floor(earned - state.monetization.boughtDrift))
 }
 
 /**

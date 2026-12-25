@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BALANCE, INSPECTION_TIERS, RARITY, TIERS } from '@/data/balance'
 import { DILEMMA_BY_ID, DILEMMAS, RANDOM_DILEMMAS } from '@/data/dilemmas'
-import { BANNERS, MORGENKAFFE_REWARDS, SEASON_PASS_LEVELS } from '@/data/economy'
+import { APPLICANTS, MORGENKAFFE_REWARDS, SEASON_PASS_LEVELS } from '@/data/economy'
 import { BONUS_SYNERGIES, STARTER_SYNERGY_IDS } from '@/data/synergies'
 import { SKILL_ORDER } from '@/data/professions'
 import { RESIDENT_PROFILES } from '@/data/residents'
@@ -9,6 +9,9 @@ import { ROTATION_WARD_TYPES, WARD_TYPE_ORDER, WARD_TYPES } from '@/data/wards'
 import type { GameState, SkillId, StaffMember, WardTypeId } from '@/types'
 import {
   acknowledgeDiscoveries,
+  applicantCost,
+  applicantsFor,
+  applicantsUntil,
   assignStaff,
   buyUpgrade,
   canRotate,
@@ -755,30 +758,59 @@ describe('handlinger og innhold', () => {
     }
   })
 
-  it('rekruttering følger droprates og pity-garanti', () => {
+  it('rekruttering: man ser de tre søkerne før man betaler, og får akkurat den man velger', () => {
     let s = fresh()
     s.resources.kaffekopper = 100_000
     const counts: Record<string, number> = { vanlig: 0, erfaren: 0, spesialist: 0, ildsjel: 0 }
-    let sinceRare = 0
-    let worstGap = 0
-    for (let i = 0; i < 600; i++) {
-      const r = recruit(s, 'fagutlysning')
+    for (let i = 0; i < 300; i++) {
+      const shown = applicantsFor(s, 'fagutlysning')
+      expect(shown).toHaveLength(APPLICANTS)
+      expect(applicantsFor(s, 'fagutlysning')).toEqual(shown)
+      for (const a of shown) {
+        counts[a.rarity]++
+        for (const skill of SKILL_ORDER) expect(a.skills[skill]).toBeLessThanOrEqual(RARITY[a.rarity].maxSkill)
+      }
+      const cost = applicantCost(s, 'fagutlysning', shown[i % 3].rarity)
+      const r = recruit(s, 'fagutlysning', i % 3)
       if (!r.ok) throw new Error(r.reason)
-      const hired = r.state.staff[r.staffId]
-      counts[hired.rarity]++
-      if (hired.rarity === 'spesialist' || hired.rarity === 'ildsjel') sinceRare = 0
-      else sinceRare++
-      worstGap = Math.max(worstGap, sinceRare)
-      for (const skill of SKILL_ORDER) expect(hired.skills[skill]).toBeLessThanOrEqual(RARITY[hired.rarity].maxSkill)
+      expect(r.state.staff[r.staffId]).toEqual({ ...shown[i % 3], id: r.staffId })
+      expect(s.resources.kaffekopper - r.state.resources.kaffekopper).toBe(cost)
+      // Nye søkere melder seg etterpå, og spillets egen tilfeldighet er urørt.
+      expect(applicantsFor(r.state, 'fagutlysning')).not.toEqual(shown)
+      expect(r.state.rng).toBe(s.rng)
       s = r.state
-      // Rydd staben så vi ikke treffer taket.
       delete s.staff[r.staffId]
       s.staffOrder = s.staffOrder.filter((id) => id !== r.staffId)
     }
-    expect(worstGap).toBeLessThan(BANNERS.fagutlysning.pity!.pulls)
-    expect(counts.vanlig / 600).toBeGreaterThan(0.3)
-    expect(counts.vanlig / 600).toBeLessThan(0.55)
-    expect(counts.spesialist + counts.ildsjel).toBeGreaterThan(60)
+    expect(counts.vanlig).toBe(0)
+    expect(counts.spesialist / 900).toBeGreaterThan(0.25)
+    expect(counts.ildsjel / 900).toBeGreaterThan(0.04)
+  })
+
+  it('søkerlista fornyes gratis med tida', () => {
+    const s = fresh()
+    const later = { ...s, minute: applicantsUntil(s) }
+    expect(applicantsFor(later, 'stillingsannonse')).not.toEqual(applicantsFor(s, 'stillingsannonse'))
+    expect(applicantsFor({ ...s, minute: applicantsUntil(s) - 15 }, 'stillingsannonse').map((a) => a.name)).toEqual(applicantsFor(s, 'stillingsannonse').map((a) => a.name))
+  })
+
+  it('kjøpt tid og kjøpt pass gir ingen plass på topplista', () => {
+    const s = simulate(fresh(), 5 * DAY).state
+    s.resources.kaffekopper = 1000
+    s.tier = 5
+    const skipped = timeSkip(s, 'ekstravakt_8')
+    if (!skipped.ok) throw new Error(skipped.reason)
+    expect(skipped.gained.fagpoeng).toBeGreaterThan(50)
+    expect(Math.abs(driftScore(skipped.state) - driftScore(s))).toBeLessThanOrEqual(1)
+
+    s.monetization.seasonPass.premium = true
+    s.monetization.seasonPass.xp = 100_000
+    const paid = claimPassReward(s, 2, 'premium')
+    if (!paid.ok) throw new Error(paid.reason)
+    expect(Math.abs(driftScore(paid.state) - driftScore(s))).toBeLessThanOrEqual(1)
+    const free = claimPassReward(s, 2, 'free')
+    if (!free.ok) throw new Error(free.reason)
+    expect(driftScore(free.state)).toBeGreaterThan(driftScore(s))
   })
 
   it('syncResidents er stabil når ingenting skal endres', () => {

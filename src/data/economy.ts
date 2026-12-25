@@ -1,27 +1,36 @@
 import type { AdPlacement, BannerDef, BannerId, Reward, SeasonPassLevel, ShopItemDef } from '@/types'
 
-// ---------- Rekrutteringspakker (gacha) ----------
+// ---------- Rekruttering ----------
 
+/**
+ * Hver utlysning viser tre søkere. Spilleren ser hvem de er og hva de koster
+ * før noe betales, så ingen kjøper en tilfeldighet. Lista fornyes gratis.
+ */
 export const BANNERS: Record<BannerId, BannerDef> = {
   stillingsannonse: {
     id: 'stillingsannonse',
     name: 'Stillingsannonse',
-    blurb: 'Annonse på kommunens nettsider. Du får den som søker.',
-    cost: { currency: 'budget', amount: 3500 },
-    rates: { vanlig: 0.78, erfaren: 0.19, spesialist: 0.028, ildsjel: 0.002 },
+    blurb: 'Annonse på kommunens nettsider.',
+    currency: 'budget',
+    prices: { vanlig: 3500, erfaren: 6000, spesialist: 14000, ildsjel: 28000 },
+    rates: { vanlig: 0.74, erfaren: 0.22, spesialist: 0.036, ildsjel: 0.004 },
   },
   fagutlysning: {
     id: 'fagutlysning',
     name: 'Fagutlysning',
-    blurb: 'Målrettet utlysning i fagmiljøene. Garantert spesialist innen 10 trekk.',
-    cost: { currency: 'kaffekopper', amount: 12 },
-    rates: { vanlig: 0.45, erfaren: 0.38, spesialist: 0.14, ildsjel: 0.03 },
-    pity: { pulls: 10, rarity: 'spesialist' },
+    blurb: 'Målrettet utlysning i fagmiljøene. Bare folk med erfaring.',
+    currency: 'kaffekopper',
+    prices: { vanlig: 8, erfaren: 12, spesialist: 35, ildsjel: 80 },
+    rates: { vanlig: 0, erfaren: 0.6, spesialist: 0.32, ildsjel: 0.08 },
     professionWeights: { sykepleier: 30, vernepleier: 28, helsefagarbeider: 28, assistent: 14 },
   },
 }
 
 export const BANNER_ORDER: BannerId[] = ['stillingsannonse', 'fagutlysning']
+
+export const APPLICANTS = 3
+/** Nye søkere hvert andre spilldøgn (12 minutter), uten at det koster noe. */
+export const APPLICANT_ROUND_MIN = 2 * 24 * 60
 
 /** Prisen på stillingsannonser øker med antall ansettelser (soft sink). */
 export const softBannerCost = (base: number, recruits: number): number =>
@@ -101,6 +110,14 @@ export const SHOP_ITEMS: ShopItemDef[] = [
 
 export const SHOP_BY_ID: Record<string, ShopItemDef> = Object.fromEntries(SHOP_ITEMS.map((i) => [i.id, i]))
 
+const KR_PER_CUP = Math.max(...SHOP_ITEMS.filter((i) => i.kind === 'kaffekopper').map((i) => i.priceNok! / i.grants!.kaffekopper!))
+
+/**
+ * Hva et beløp i kaffekopper svarer til i kroner, regnet av den minste (og
+ * dyreste) pakka. Vises alltid ved siden av prisen, så ingen må regne selv.
+ */
+export const kaffeInKr = (cups: number): number => Math.ceil(cups * KR_PER_CUP)
+
 // ---------- Tilsynspasset (sesongpass) ----------
 
 export const PASS_XP_PER_LEVEL = 300
@@ -151,5 +168,5 @@ export const MORGENKAFFE_REWARDS: Reward[] = [
 
 export const AD_PLACEMENTS: Record<AdPlacement, { title: string; reward: string }> = {
   dobbel_vaktutbetaling: { title: 'Dobbel vaktutbetaling', reward: 'Dobler Fagpoeng og kr fra forrige vakt' },
-  rekruttering_reroll: { title: 'Ny søker', reward: 'Bytt ut den siste søkeren med et nytt trekk' },
+  rekruttering_reroll: { title: 'Nye søkere', reward: 'Tre nye søkere på utlysningen med en gang' },
 }

@@ -12,7 +12,7 @@ import { cx, fmtDuration, fmtInt } from '@/lib/format'
 import { useGame } from '@/store/gameStore'
 import { shiftsByStaff, useGameState, useModifiers } from '@/store/selectors'
 import type { StaffId } from '@/types'
-import { Amount, Chip, Meter } from '../ui/bits'
+import { Chip, CupPrice, Meter } from '../ui/bits'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { IdCard, SkillPips } from './IdCard'
@@ -111,9 +111,7 @@ export function StaffDetailSheet({ staffId, onClose }: { staffId: StaffId | null
             </div>
             <button className="knapp knapp-rav !py-1.5 !text-xs" onClick={() => skipCourse(s.id)}>
               <Icon name="lyn" size={13} /> Hurtigkurs
-              <Amount kind="kaffekopper" size={12} className="[&_svg]:text-white">
-                {courseSkipCost(game, s)}
-              </Amount>
+              <CupPrice cups={courseSkipCost(game, s)} size={12} />
             </button>
           </div>
           <Meter

@@ -4,6 +4,9 @@ import { emptyUpgradeLevels } from '@/data/upgrades'
 import { WARD_TYPES } from '@/data/wards'
 import { DILEMMA_BY_ID } from '@/data/dilemmas'
 import {
+  APPLICANT_ROUND_MIN,
+  APPLICANTS,
+  BANNER_ORDER,
   BANNERS,
   MORGENKAFFE_REWARDS,
   PASS_XP,
@@ -42,8 +45,8 @@ import { migrateGameState } from './migrate'
 import { maxSkillLevelFor, modifiersFor, slotsFor } from './modifiers'
 import { syncResidents } from './residents'
 import { settleStoryResidents } from './rooms'
-import { qualityIndex, wardDriftScore } from './scoring'
-import { rand, randInt } from './rng'
+import { driftValue, qualityIndex, wardDriftScore } from './scoring'
+import { pickWeighted, rand, randInt, seedFrom, type RngHolder } from './rng'
 import {
   cloneState,
   createInitialState,
@@ -659,66 +662,71 @@ export function grantStudyLeave(state: GameState, staffId: StaffId): ActionResul
 }
 
 // ---------------------------------------------------------------------------
-// Rekruttering (gacha)
+// Rekruttering
 // ---------------------------------------------------------------------------
 
-export function recruitCost(state: GameState, bannerId: BannerId): number {
+const roundOf = (state: GameState, bannerId: BannerId): number =>
+  Math.floor(state.minute / APPLICANT_ROUND_MIN) + state.monetization.recruiting.rounds[bannerId] * 1009
+
+/** Spillminuttet søkerlista fornyes av seg selv. */
+export const applicantsUntil = (state: GameState): number => (Math.floor(state.minute / APPLICANT_ROUND_MIN) + 1) * APPLICANT_ROUND_MIN
+
+/**
+ * De tre som søker akkurat nå. Lista er en ren funksjon av tilstanden: den
+ * samme hver gang man ser etter, og den trekker ikke på spillets egen
+ * tilfeldighet. Derfor kan den vises før noen betaler.
+ */
+export function applicantsFor(state: GameState, bannerId: BannerId): StaffMember[] {
   const banner = BANNERS[bannerId]
-  return banner.cost.currency === 'budget'
-    ? softBannerCost(banner.cost.amount, state.lifetime.recruits)
-    : banner.cost.amount
+  const h: RngHolder = { rng: seedFrom(state.createdAt + roundOf(state, bannerId) * 7919 + BANNER_ORDER.indexOf(bannerId) * 104729) }
+  rand(h)
+  return Array.from({ length: APPLICANTS }, (_, i) =>
+    generateStaff(h, {
+      id: `soker${i}`,
+      rarity: pickWeighted(h, RARITY_ORDER, (r) => banner.rates[r]),
+      professionWeights: banner.professionWeights,
+      hiredAt: state.minute,
+    }),
+  )
 }
 
-function rollRarity(d: GameState, bannerId: BannerId, usePity: boolean): Rarity {
+export function applicantCost(state: GameState, bannerId: BannerId, rarity: Rarity): number {
   const banner = BANNERS[bannerId]
-  let pool = RARITY_ORDER
-  if (usePity && banner.pity && d.monetization.gacha.pity[bannerId] + 1 >= banner.pity.pulls) {
-    const min = RARITY[banner.pity.rarity].order
-    pool = RARITY_ORDER.filter((r) => RARITY[r].order >= min)
-  }
-  let total = 0
-  for (const r of pool) total += banner.rates[r]
-  let roll = rand(d) * total
-  for (const r of pool) {
-    roll -= banner.rates[r]
-    if (roll < 0) return r
-  }
-  return pool[pool.length - 1]
+  return banner.currency === 'budget' ? softBannerCost(banner.prices[rarity], state.lifetime.recruits) : banner.prices[rarity]
 }
 
-function hire(d: GameState, bannerId: BannerId, rarity: Rarity): StaffMember {
-  const banner = BANNERS[bannerId]
-  d.monetization.gacha.totalPulls++
-  const staff = generateStaff(d, {
-    id: `n${d.monetization.gacha.totalPulls}`,
-    rarity,
-    professionWeights: banner.professionWeights,
-    hiredAt: d.minute,
-  })
-  d.staff[staff.id] = staff
-  d.staffOrder.push(staff.id)
-  return staff
+/** Neste ledige ansattnummer. Muterer utkastet. */
+function nextHireId(d: GameState): StaffId {
+  do d.monetization.recruiting.hired++
+  while (d.staff[`n${d.monetization.recruiting.hired}`])
+  return `n${d.monetization.recruiting.hired}`
 }
 
-export function recruit(state: GameState, bannerId: BannerId): ActionResult<{ staffId: StaffId }> {
+/** Ansetter søkeren man har valgt. De andre takker for seg, og nye melder seg. */
+export function recruit(state: GameState, bannerId: BannerId, index: number): ActionResult<{ staffId: StaffId }> {
   const banner = BANNERS[bannerId]
   if (!banner) return fail('Ukjent utlysning.')
+  const chosen = applicantsFor(state, bannerId)[index]
+  if (!chosen) return fail('Fant ikke søkeren.')
   if (state.staffOrder.length >= BALANCE.staffCap) return fail(`Staben er full (${BALANCE.staffCap}). Avslutt et arbeidsforhold først.`)
-  const cost = recruitCost(state, bannerId)
-  if (state.resources[banner.cost.currency] < cost) {
-    return fail(banner.cost.currency === 'budget' ? 'Ikke nok budsjettmidler.' : 'Ikke nok Kaffekopper.')
-  }
+  const cost = applicantCost(state, bannerId, chosen.rarity)
+  if (state.resources[banner.currency] < cost) return fail(banner.currency === 'budget' ? 'Ikke nok budsjettmidler.' : 'Ikke nok Kaffekopper.')
   const d = cloneState(state)
-  d.resources[banner.cost.currency] -= cost
-  const rarity = rollRarity(d, bannerId, true)
-  if (banner.pity) {
-    const hit = RARITY[rarity].order >= RARITY[banner.pity.rarity].order
-    d.monetization.gacha.pity[bannerId] = hit ? 0 : d.monetization.gacha.pity[bannerId] + 1
-  }
-  const staff = hire(d, bannerId, rarity)
+  d.resources[banner.currency] -= cost
+  const staff = { ...chosen, id: nextHireId(d) }
+  d.staff[staff.id] = staff
+  d.staffOrder.push(staff.id)
   d.lifetime.recruits++
-  d.monetization.gacha.lastPull = { banner: bannerId, staffId: staff.id, rerolled: false }
+  d.monetization.recruiting.rounds[bannerId]++
   return { ok: true, state: d, staffId: staff.id }
+}
+
+/** Nye søkere med en gang (belønning for rewarded ad). */
+export function refreshApplicants(state: GameState, bannerId: BannerId): ActionResult {
+  const d = cloneState(state)
+  d.monetization.recruiting.rounds[bannerId]++
+  d.monetization.adsWatched++
+  return { ok: true, state: d }
 }
 
 function removeStaff(d: GameState, staffId: StaffId): void {
@@ -730,25 +738,11 @@ function removeStaff(d: GameState, staffId: StaffId): void {
   }
 }
 
-/** Bytter ut siste søker med et nytt trekk (belønning for rewarded ad). */
-export function rerollLastRecruit(state: GameState): ActionResult<{ staffId: StaffId }> {
-  const last = state.monetization.gacha.lastPull
-  if (!last || !state.staff[last.staffId]) return fail('Ingen søker å bytte ut.')
-  if (last.rerolled) return fail('Denne søkeren er allerede byttet én gang.')
-  const d = cloneState(state)
-  removeStaff(d, last.staffId)
-  const staff = hire(d, last.banner, rollRarity(d, last.banner, false))
-  d.monetization.gacha.lastPull = { banner: last.banner, staffId: staff.id, rerolled: true }
-  d.monetization.adsWatched++
-  return { ok: true, state: d, staffId: staff.id }
-}
-
 export function dismissStaff(state: GameState, staffId: StaffId): ActionResult {
   if (!state.staff[staffId]) return fail('Fant ikke den ansatte.')
   if (state.staffOrder.length <= 3) return fail('Du må ha minst tre ansatte.')
   const d = cloneState(state)
   removeStaff(d, staffId)
-  if (d.monetization.gacha.lastPull?.staffId === staffId) d.monetization.gacha.lastPull = null
   return { ok: true, state: d }
 }
 
@@ -763,6 +757,7 @@ export function timeSkip(state: GameState, itemId: string): ActionResult<{ gaine
   if (state.resources.kaffekopper < item.priceKaffe) return fail('Ikke nok Kaffekopper.')
   const { state: d, totals } = simulate(state, realMsToGameMinutes(item.hours * 3_600_000))
   d.resources.kaffekopper -= item.priceKaffe
+  d.monetization.boughtDrift += driftValue(d.lifetime) - driftValue(state.lifetime)
   return { ok: true, state: d, gained: { fagpoeng: totals.fagpoeng, budget: totals.budget } }
 }
 
@@ -801,6 +796,7 @@ export function claimPassReward(state: GameState, level: number, track: 'free' |
   const dp = d.monetization.seasonPass
   ;(track === 'free' ? dp.claimedFree : dp.claimedPremium).push(level)
   const reward = applyReward(d, def[track])
+  if (track === 'premium') d.monetization.boughtDrift += driftValue(reward)
   return { ok: true, state: d, reward }
 }
 
@@ -1232,6 +1228,7 @@ export function rotateWard(state: GameState, choice: RotationChoice): ActionResu
   d.prestige.renomme += preview.renommeGain
   d.prestige.fagboker[state.wardType] = preview.fagbok.level
   d.prestige.bankedDrift += preview.bankedDrift
+  d.monetization.boughtDrift = 0
   d.prestige.history.push({
     wardType: state.wardType,
     wardName: state.profile.wardName,
@@ -1263,7 +1260,6 @@ export function rotateWard(state: GameState, choice: RotationChoice): ActionResu
   d.thanks = { ...defaultThanks(), total: d.thanks.total }
   d.dilemmas.nextAt = d.minute + 4 * MIN_PER_HOUR
   d.monetization.rosterTemplates = []
-  d.monetization.gacha.lastPull = null
 
   // ---- Stab: nøkkelansatte + nye kolleger som allerede jobber der ----
   const staff: Record<StaffId, StaffMember> = {}
@@ -1279,8 +1275,7 @@ export function rotateWard(state: GameState, choice: RotationChoice): ActionResu
   d.staff = staff
   d.staffOrder = keep
   while (d.staffOrder.length < BALANCE.rotationStaffCount) {
-    d.monetization.gacha.totalPulls++
-    const s = generateStaff(d, { id: `n${d.monetization.gacha.totalPulls}`, rarity: 'vanlig', hiredAt: d.minute })
+    const s = generateStaff(d, { id: nextHireId(d), rarity: 'vanlig', hiredAt: d.minute })
     d.staff[s.id] = s
     d.staffOrder.push(s.id)
   }

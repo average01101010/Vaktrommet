@@ -87,8 +87,8 @@ interface GameStore {
   resolveDilemma: (uid: number, optionId: string) => DilemmaResolution | null
   startCourse: (staffId: StaffId, skill: SkillId) => boolean
   skipCourse: (staffId: StaffId) => boolean
-  recruit: (banner: BannerId) => StaffId | null
-  rerollRecruit: () => Promise<StaffId | null>
+  recruit: (banner: BannerId, index: number) => StaffId | null
+  refreshApplicants: (banner: BannerId) => Promise<boolean>
   dismissStaff: (staffId: StaffId) => boolean
   resolveGap: (gapId: number, choice: actions.GapChoice) => boolean
   grantStudyLeave: (staffId: StaffId) => boolean
@@ -340,12 +340,10 @@ export const useGame = create<GameStore>()(
         startCourse: (staffId, skill) => run(actions.startCourse(get().game, staffId, skill)) !== null,
         skipCourse: (staffId) => run(actions.skipCourse(get().game, staffId)) !== null,
 
-        recruit: (banner) => run(actions.recruit(get().game, banner))?.staffId ?? null,
-        rerollRecruit: async () => {
-          const last = get().game.monetization.gacha.lastPull
-          if (!last || last.rerolled) return null
-          if (!(await get().watchAd('rekruttering_reroll'))) return null
-          return run(actions.rerollLastRecruit(get().game))?.staffId ?? null
+        recruit: (banner, index) => run(actions.recruit(get().game, banner, index), 'fanfare')?.staffId ?? null,
+        refreshApplicants: async (banner) => {
+          if (!(await get().watchAd('rekruttering_reroll'))) return false
+          return run(actions.refreshApplicants(get().game, banner), 'paper') !== null
         },
         dismissStaff: (staffId) => run(actions.dismissStaff(get().game, staffId)) !== null,
         resolveGap: (gapId, choice) => run(actions.resolveGap(get().game, gapId, choice), choice.cover === 'under' ? 'tap' : 'card') !== null,

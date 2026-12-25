@@ -50,7 +50,7 @@ import {
 } from './time'
 
 /** Versjon av lagringsformatet. Økes når GameState endrer form – se engine/migrate. */
-export const STATE_VERSION = 10
+export const STATE_VERSION = 11
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
@@ -161,7 +161,8 @@ export function createInitialState(nowMs: number, seed: number = nowMs): GameSta
     monetization: {
       vip: false,
       seasonPass: { seasonId: seasonId(nowMs), xp: 0, premium: false, claimedFree: [], claimedPremium: [] },
-      gacha: { pity: { stillingsannonse: 0, fagutlysning: 0 }, totalPulls: 0, lastPull: null },
+      recruiting: { rounds: { stillingsannonse: 0, fagutlysning: 0 }, hired: 0 },
+      boughtDrift: 0,
       rosterTemplates: [],
       adsWatched: 0,
       purchases: [],

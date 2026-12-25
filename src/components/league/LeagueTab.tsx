@@ -14,7 +14,7 @@ import { getPurchaseProvider } from '@/services/monetization'
 import { useGame } from '@/store/gameStore'
 import { useCurrentShift, useGameState, useShiftEvaluation } from '@/store/selectors'
 import type { LeagueId, PlayerProfession, Reward, ShopItemDef } from '@/types'
-import { Amount, Chip, Meter, SectionTitle, Segmented } from '../ui/bits'
+import { Amount, Chip, CupPrice, Meter, SectionTitle, Segmented } from '../ui/bits'
 import { Icon } from '../ui/Icon'
 import { RewardLine } from '../ui/RewardLine'
 import { RivalCard } from '../ward/Retention'
@@ -497,9 +497,7 @@ function ShopPanel() {
                 disabled={game.resources.kaffekopper < (item.priceKaffe ?? 0)}
                 onClick={() => timeSkip(item.id)}
               >
-                <Amount kind="kaffekopper" className="[&_svg]:text-krem/85">
-                  {item.priceKaffe}
-                </Amount>
+                <CupPrice cups={item.priceKaffe ?? 0} />
               </button>
             </div>
           ))}

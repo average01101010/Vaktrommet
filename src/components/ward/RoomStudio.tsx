@@ -8,7 +8,7 @@ import { gameMinutesToRealMs, minuteOfDay } from '@/engine/time'
 import { CATALOG, FAMILIES, FURNI } from '@/furni/catalog'
 import { footprintOf } from '@/furni/geometry'
 import { canPlace, checkRoom, firstFreeSpot, roomShapeFor } from '@/furni/grid'
-import { kaffeInKr, priceOf, surfacePrice, type Price } from '@/furni/prices'
+import { priceOf, surfacePrice, type Price } from '@/furni/prices'
 import { ROOM_FLOORS, WALLS, type SurfaceDef } from '@/furni/surfaces'
 import { TILE, type FurniFamily, type Placement, type Rot } from '@/furni/types'
 import { cx, fmtCompact, fmtDuration, fmtInt } from '@/lib/format'
@@ -16,7 +16,7 @@ import { sound } from '@/services/sound'
 import { useGame } from '@/store/gameStore'
 import { useGameState } from '@/store/selectors'
 import type { GameState, Reward, RoomDesign } from '@/types'
-import { Amount } from '../ui/bits'
+import { Amount, CupPrice } from '../ui/bits'
 import { Icon } from '../ui/Icon'
 import { drawRoom, floorPoint, screenBox, type HeldFurni } from './furni/drawRoom'
 import { RoomResident } from './furni/resident'
@@ -57,9 +57,7 @@ function swatchURL(def: SurfaceDef<string>): string {
 /** Pris i kroner eller kaffekopper. */
 function PriceTag({ price, className }: { price: Price; className?: string }) {
   return price.kaffekopper ? (
-    <Amount kind="kaffekopper" size={12} className={className}>
-      {price.kaffekopper}
-    </Amount>
+    <CupPrice cups={price.kaffekopper} size={12} className={className} />
   ) : (
     <Amount kind="budget" size={12} className={className}>
       {fmtInt(price.budget ?? 0)}
@@ -466,11 +464,6 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
                   <div className={cx('text-[12px] font-bold', held.valid && canAfford ? 'text-blekk-3' : 'text-fare')}>
                     {!held.valid ? 'Får ikke plass her.' : !canAfford && heldPrice ? shortfall(game, heldPrice) : 'Dra det dit du vil ha det.'}
                   </div>
-                  {heldPrice?.kaffekopper && (
-                    <div className="text-[11.5px] text-blekk-3">
-                      {heldPrice.kaffekopper} kaffekopper tilsvarer {kaffeInKr(heldPrice.kaffekopper)} kr
-                    </div>
-                  )}
                 </div>
               </div>
               <div className="mt-2.5 grid grid-cols-[1fr_1fr_1.6fr] gap-2">
