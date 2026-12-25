@@ -74,7 +74,8 @@ export function panBy(cam: Camera, dx: number, dy: number): void {
 export function fitCamera(plan: FloorPlan, shownW: number, w: number, h: number, top: number, bottom: number): Camera {
   const span = shownW + plan.h
   const wallPx = (WALL_H + 0.5) * 0.56
-  const u = Math.min((w - 10) / (span / 2 + 0.3), (h - top - bottom - 6) / (span / 4 + wallPx + 0.25))
+  // Aldri under 1: før siden har fått størrelse, er feltet smalere enn margene.
+  const u = Math.max(1, Math.min((w - 10) / (span / 2 + 0.3), (h - top - bottom - 6) / (span / 4 + wallPx + 0.25)))
   const cam: Camera = { x: shownW / 2, y: plan.h / 2, u }
   // Bygget står midt i det ledige feltet: ned for merkelappene og for vegghøyden.
   panBy(cam, 0, (top - bottom) / 2 + (wallPx * u) / 2)
@@ -633,6 +634,16 @@ const CACHE_STEPS = [36, 56, 84, 120, 150]
 
 const mealNow = (m: number): boolean => (m >= 505 && m < 575) || (m >= 775 && m < 845) || (m >= 1105 && m < 1160)
 
+interface FigureMask {
+  canvas: HTMLCanvasElement
+  scene: Scene
+  tw: number
+  dpr: number
+  depth: number
+  x: number
+  y: number
+}
+
 /**
  * Tegner avdelingskartet. Alt som står stille – gulv, vegger, møbler – tegnes
  * til et mellomlager og kopieres derfra hvert bilde. Figurene tegnes oppå, og
@@ -643,6 +654,7 @@ export class PlanRenderer {
   private readonly cctx = this.cache.getContext('2d')!
   private readonly scratch = document.createElement('canvas')
   private readonly sctx = this.scratch.getContext('2d')!
+  private readonly masks = new Map<string, FigureMask>()
   private readonly light = document.createElement('canvas')
   private readonly lctx = this.light.getContext('2d')!
   private readonly pen = switchable()
@@ -767,6 +779,40 @@ export class PlanRenderer {
   }
 
   /** Figurene, bakfra og fram. Hver tegnes for seg og får møblene foran seg skåret ut. */
+  /**
+   * Omrisset av alt som står foran en figur. Det endrer seg bare når figuren
+   * flytter seg, så det gjenbrukes til den har gått et lite stykke. Lagres i
+   * forhold til origo, så det også holder når kartet dras.
+   */
+  private maskFor(sc: Scene, f: PlanFigure, bx: number, by: number, bw: number, bh: number, dpr: number): FigureMask {
+    const v = this.view
+    const depth = figureDepth(f)
+    const pad = Math.ceil(v.tw * 0.3)
+    const old = this.masks.get(f.key)
+    if (old && old.scene === sc && old.tw === v.tw && old.dpr === dpr && Math.abs(old.depth - depth) < 0.08) {
+      const dx = bx - (old.x + v.ox)
+      const dy = by - (old.y + v.oy)
+      if (dx >= 0 && dx <= pad * 2 && dy >= 0 && dy <= pad * 2) return old
+    }
+    const canvas = old?.canvas ?? document.createElement('canvas')
+    const w = bw + pad * 2
+    const h = bh + pad * 2
+    // Å sette størrelsen tømmer også lerretet.
+    canvas.width = Math.ceil(w * dpr)
+    canvas.height = Math.ceil(h * dpr)
+    const x = bx - pad
+    const y = by - pad
+    const c = canvas.getContext('2d')!
+    c.setTransform(dpr, 0, 0, dpr, -x * dpr, -y * dpr)
+    c.lineJoin = 'round'
+    this.pen.use(c)
+    sc.mask = { x, y, w, h }
+    sc.drawInFront(depth, f.x, f.y)
+    const mask: FigureMask = { canvas, scene: sc, tw: v.tw, dpr, depth, x: x - v.ox, y: y - v.oy }
+    this.masks.set(f.key, mask)
+    return mask
+  }
+
   private drawFigures(ctx: Ctx, sc: Scene, st: PlanDrawState, dpr: number): void {
     const v = this.view
     const bw = Math.ceil(v.tw * 1.7)
@@ -778,12 +824,14 @@ export class PlanRenderer {
       this.scratch.height = sh
     }
     const figures = [...st.figures].sort((a, b) => figureDepth(a) - figureDepth(b))
+    for (const key of this.masks.keys()) if (!figures.some((f) => f.key === key)) this.masks.delete(key)
     sc.margin = 1.1
     for (const f of figures) {
       const [fx, fy] = P(v, f.x, f.y, 0)
       const bx = Math.round(fx - bw / 2)
       const by = Math.round(fy - bh + v.tw * 0.45)
       if (bx > v.width || by > v.height || bx + bw < 0 || by + bh < 0) continue
+      const m = this.maskFor(sc, f, bx, by, bw, bh, dpr)
       const s = this.sctx
       s.setTransform(1, 0, 0, 1, 0, 0)
       s.globalCompositeOperation = 'source-over'
@@ -792,9 +840,9 @@ export class PlanRenderer {
       this.pen.use(s)
       drawOneFigure(this.pen.ctx, v, f, st.time)
       // Alt som står foran figuren visker den ut der det dekker
+      s.setTransform(dpr, 0, 0, dpr, 0, 0)
       s.globalCompositeOperation = 'destination-out'
-      sc.mask = { x: bx, y: by, w: bw, h: bh }
-      sc.drawInFront(figureDepth(f), f.x, f.y)
+      s.drawImage(m.canvas, m.x + v.ox - bx, m.y + v.oy - by, m.canvas.width / dpr, m.canvas.height / dpr)
       s.globalCompositeOperation = 'source-over'
       ctx.drawImage(this.scratch, 0, 0, sw, sh, bx, by, bw, bh)
     }

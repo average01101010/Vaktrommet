@@ -24,6 +24,8 @@ src/
 ├─ types/       Datamodell: ansatte, turnus, beboere/avdelingstyper, oppgraderinger, dilemmaer, GameState
 ├─ data/        Innhold og balanse: balance.ts er eneste kilde til tall motoren bruker
 │   ├─ residents.ts    Kliniske beboerprofiler (behov per vakt og egenskap)
+│   ├─ stories.ts      Hovedpersonene: kapitler, ønsker og minner
+│   ├─ house.ts        Husets fellesprosjekter
 │   ├─ wards.ts        Avdelingstyper med beboermiks, modifikatorer og fagbok
 │   └─ dilemmas/       Dilemmabanken, én fil per tema, og historiekjedene
 ├─ engine/      Ren, deterministisk spillmotor (ingen nettleser-API-er)
@@ -34,6 +36,7 @@ src/
 │   ├─ migrate.ts      migrateGameState(): løfter eldre lagringer uten å nullstille
 │   ├─ scoring.ts      Driftsligaen og Kvalitetsindeksen
 │   └─ actions.ts      Alle spillerhandlinger som rene funksjoner, inkl. avdelingsrotasjon
+├─ furni/       Møbelkatalog, rutenett, overflater og priser (ren data og rene funksjoner)
 ├─ store/       Zustand-store med debouncet lagring + spill-loop
 ├─ services/    Supabase-klient, toppliste, kroker for betaling og rewarded video
 └─ components/  layout/ · ward/ (isometrisk canvas, beboere, rotasjon) · staff/ · upgrades/ · league/
@@ -66,19 +69,37 @@ supabase/migrations/   Databaseskjema (ikke kjørt automatisk)
   fagbøker, Kaffekopper og inntil tre ansatte, og bygger opp neste enhet med høyere terskler.
   Alle fem avdelingstyper kan velges – også sykehjemsavdelingen på nytt, for å løfte fagboka videre.
 
-## Prøverommet (møblering, fase 0)
+## Beboerrommene
 
-Under «Prøverom» på avdelingsfanen ligger ett beboerrom på rutenett der møbler kan settes ut, flyttes, snus og fjernes, mens en beboer bruker det som står der. Det er første steg i planen i `docs/plan.md` og er ikke koblet til spilltilstanden – innredningen lagres for seg i nettleseren.
+Hvert beboerrom ligger på et rutenett (4 × 6 ruter) og innredes av spilleren. Trykk på et rom på kartet og velg **Innred rommet**. Rommet åpnes i fullskjerm (`src/components/ward/RoomStudio.tsx`), og det du setter ut, vises på avdelingskartet etterpå. Beboeren bruker rommet slik det er: legger seg der senga står og går rundt møblene.
 
-- **Oppskrifter** (`src/components/ward/furni/types.ts`, `catalog/`): et møbel er ren data – deler, fotavtrykk i ruter, og punkter for å sitte, ligge og lyse. ID-en er fast (`familie.navn`) og gjenbrukes aldri. Farger peker på møbelets palett, og dekor velges fra et navngitt utvalg (`decos.ts`), så oppskriftene tåler å lagres som JSON.
-- **Byggeklosser** (`shapes.ts`): i tillegg til rette bokser finnes sylinder og kjegle (også skrå), avsmalnende boks, mangekant trukket rett opp, og et omriss trukket ut langs en akse. Det er disse som gir dreide bein, buede gavler, svungne fronter og tilbakelente rygger.
-- **Rotasjon** (`render.ts`): oppskriften skrives én vei; motoren snur den i kvarte omdreininger. Dekor følger flatene rundt, og det som ligger høyere tegnes senere, så puter og duker havner riktig uansett retning.
-- **Rutenettet** (`room.ts`): rene funksjoner for plassering, kollisjon, veifinning og om rommet virker. Døra må stå fri, tepper ligger i et eget lag under møblene, og et beboerrom må ha en seng man kan nå fra døra.
-- **Beboeren** (`resident.ts`): finner veien rute for rute, setter seg i stoler og legger seg i senger, og reiser seg om møbelet flyttes.
+- **Eierskap** (`engine/home.ts`): rom, lager og kjøpte overflater ligger i `GameState.home`. Et rom kan bare inneholde det spilleren eier. Det som tas bort, legges på lager. Maling, tapet og gulv kjøpes én gang og kan brukes i alle rom.
+- **Priser** (`furni/prices.ts`): vanlige møbler koster driftsmidler, særstykker koster kaffekopper. Ved priser i kaffekopper vises også hva det tilsvarer i kroner. Møbler gir aldri fordeler i driften, og ønsker kan alltid oppfylles med gratis ting.
+- **Prøv før du kjøper**: møbelet settes i rommet først og betales når det settes ned.
+- **Ro**: klokka står mens man innreder (`calm` i `gameStore.ts`). Tiden hentes inn igjen etterpå.
+
+### Møblene
+
+- **Oppskrifter** (`src/furni/types.ts`, `catalog/`): et møbel er ren data – deler, fotavtrykk i ruter, og punkter for å sitte, ligge og lyse. ID-en er fast (`familie.navn`) og gjenbrukes aldri. Farger peker på møbelets palett, og dekor velges fra et navngitt utvalg (`components/ward/furni/decos.ts`), så oppskriftene tåler å lagres som JSON.
+- **Rutenettet** (`src/furni/grid.ts`): rene funksjoner for plassering, kollisjon, veifinning og om rommet virker. Døra må stå fri, tepper ligger i et eget lag under møblene, og et beboerrom må ha en seng man kan nå fra døra.
+- **Byggeklosser** (`components/ward/furni/shapes.ts`): i tillegg til rette bokser finnes sylinder og kjegle (også skrå), avsmalnende boks, mangekant trukket rett opp, og et omriss trukket ut langs en akse. Det er disse som gir dreide bein, buede gavler og tilbakelente rygger.
+- **Rotasjon** (`render.ts`): oppskriften skrives én vei; motoren snur den i kvarte omdreininger.
 - **Innsyn** (`drawRoom.ts`): høye møbler som står foran beboeren eller møbelet man holder, blir gjennomsiktige.
-- **Miniatyrer og kontaktark** (`thumb.ts`): tegnes av spillet selv med samme kode som rommet. Kontaktarket viser hvert møbel i fire retninger, med figur og om natta, og brukes til å kontrollere nye møbler.
+- **Miniatyrer** (`thumb.ts`) tegnes av spillet selv med samme kode som rommet.
 
-Katalogen har 17 møbler: seng, stol, nattbord, lampe og kommode i tre stilfamilier (Furuhytta, Teak fra 60-tallet, Bestemors stue), pluss plante og fillerye.
+Katalogen har 29 møbler: tre stilfamilier (Furuhytta, Teak fra 60-tallet, Bestemors stue), tekstil og grønt, kommunens standard, tre særstykker og Astrids egne ting.
+
+## Hovedpersonene
+
+Noen beboere bor på avdelingen for godt og har en historie. Den første er **Astrid** på rom 1.
+
+- **Innhold** (`data/stories.ts`): fem kapitler med samtale, et ønske om rommet, en reaksjon og et minne til minneboka. Et ønske er data (noe ved vinduet, to ting inntil hverandre, eller ledig gulv), så nye kapitler ikke krever ny kode.
+- **Motor** (`engine/rooms.ts`, `engine/home.ts`): `storyPhase` sier om hovedpersonen har noe å fortelle, venter på at ønsket oppfylles, eller trenger tid. Kapitlene åpner seg med økende mellomrom.
+- **I spillet**: kort på avdelingsfanen (`StoryCard.tsx`), hjerte over rommet på kartet, samtalen i rommet (`StoryTalk.tsx`) og minneboka i romarket. Når et nytt kapittel er klart, kommer det et varsel dersom varsler er på.
+
+## Huset – det endeløse laget
+
+Under **Utstyr & Fag → Huset** ligger fire fellesprosjekter uten øverste nivå (`data/house.ts`). De følger med når avdelingen overleveres. Prisen stiger litt raskere enn inntekten, så ventetiden på neste nivå vokser sakte, men stopper aldri opp. Alle varige bonuser på penger legges sammen i én pott (`engine/modifiers.ts`) i stedet for å ganges med hverandre; ellers ville inntekten løpt fra prisene. `engine/economy.test.ts` spiller hele den første avdelingen og litt til, regner videre på opptil tre år, og passer på at det alltid er noe å kjøpe.
 
 ## Avdelingskartet
 
@@ -86,9 +107,9 @@ Hjem-skjermen viser hele avdelingen som et 2.5D-diorama i samme stil som vaktrom
 
 - **Planløsning** (`plan/floorPlan.ts`): en ren funksjon av avdelingstype og sengetall. Fellesrommene er vaktrom, medisinrom, kontor, møterom, kjøkken, spisestue og stue. Rom som ikke er bygd ennå står som byggetomter i enden av fløyen. Fordi planen ikke leser spilltilstanden direkte, kan samme kode senere tegne etasjer du har overlevert.
 - **Byggesett** (`plan/planKit.ts`): scenen og møblene – stoler, bord, benkeskap, senger, lenestoler, sofa, planter, lamper, skjermer, vinduer med himmel og gardiner – satt sammen av de samme isometriske boksene og flatene som vaktrommet bruker.
-- **Innredning** (`plan/planRooms.ts`): hvert rom har sitt eget gulv, sin veggpynt og sine møbler. Beboerrommene har bad, seng, nattbord, lenestol og kommode, med dyne, teppe, gardiner og bilder som varierer fra rom til rom.
+- **Innredning** (`plan/planRooms.ts`): hvert rom har sitt eget gulv, sin veggpynt og sine møbler. Beboerrommene har fast bad, vindu og bilder; resten er det spilleren har satt ut.
 - **Bygget** (`plan/drawPlan.ts`): bakveggene (nord og vest) står i full høyde; veggene foran er skåret ned, og fellesrommene i sør har glass over brystningen, så man ser inn i alle rom. Om kvelden legger et lyslag mørke over scenen med hull der lampene lyser: vaktrommet og korridoren er tent, mens det er mørkt der noen sover.
-- **Ytelse**: alt som står stille tegnes til et mellomlager og kopieres derfra hvert bilde. Figurene tegnes oppå, én og én, og møblene som står foran dem brukes som maske – slik går de fortsatt bak bord og vegger uten at hele scenen må tegnes på nytt.
+- **Ytelse**: alt som står stille tegnes til et mellomlager og kopieres derfra hvert bilde. Figurene tegnes oppå, én og én, og møblene som står foran dem brukes som maske – slik går de fortsatt bak bord og vegger. Masken lagres per figur og tegnes bare om når figuren har flyttet seg.
 - **Figurer** (`plan/planAgents.ts`): beboerne følger en døgnrytme – seng om natta, frokost, middag og kvelds i spisestua, og stue, lenestol eller rusletur imellom. Pleierne går mellom rommene, samles i vaktrommet til rapport og rykker ut når en ringesnor lyser ved en dør. Presset på vakta styrer hvor ofte det ringer.
 - **Romark** (`RoomSheet.tsx`): beboerrom viser profil, pleietyngde, liggetid og saker på korktavla; fellesrom viser hva rommet brukes til og gir snarvei til avvik, pårørendesamtaler, turnus og måltider. **Følg** lar kameraet holde seg på en beboer eller en ansatt.
 - **Vaktrommet** er nærbildet: den opprinnelige scenen åpnes fra bryteren over kartet eller fra vaktrommet på kartet.

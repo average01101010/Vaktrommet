@@ -57,7 +57,7 @@ export function roomView(room: RoomShape, width: number, height: number): View {
   const W = room.cols * TILE
   const D = room.rows * TILE
   const wallPx = (WALL_H + 0.45) * 0.56
-  const tw = Math.min((width - 12) / ((W + D) / 2 + 0.35), (height - 10) / ((W + D) / 4 + wallPx + 0.4))
+  const tw = Math.max(1, Math.min((width - 12) / ((W + D) / 2 + 0.35), (height - 10) / ((W + D) / 4 + wallPx + 0.4)))
   const total = ((W + D) / 4 + wallPx + 0.4) * tw
   return {
     tw,

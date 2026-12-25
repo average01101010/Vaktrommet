@@ -10,6 +10,7 @@ import type { GameState } from '@/types'
 import { rotateWard } from './actions'
 import { buyFurni, buySurface, chapterWishMet, finishChapter, furnishRoom, startChapter } from './home'
 import { migrateGameState } from './migrate'
+import { upcomingNotifications } from './notifications'
 import { storyPhase, wishMet } from './rooms'
 import { createInitialState, simulate } from './simulation'
 
@@ -211,5 +212,19 @@ describe('eldre lagringer', () => {
     expect(m.home.rooms[2].placements).toHaveLength(standardDesign(2).placements.length)
     // Å laste inn på nytt endrer ingenting.
     expect(migrateGameState(JSON.parse(JSON.stringify(m)), T0).home).toEqual(m.home)
+  })
+})
+
+describe('varsel fra hovedpersonen', () => {
+  const story = (s: GameState) => upcomingNotifications(s, T0).find((n) => n.id === 'historie-astrid')
+
+  it('kommer når neste kapittel er klart, men aldri før spilleren har møtt henne', () => {
+    const s = fresh()
+    expect(story(s)).toBeUndefined()
+    s.stories.astrid = { chapter: 2, started: false, readyAt: s.minute + 240, done: [1, 2] }
+    // 240 spillminutter er ett minutt i sanntid.
+    expect(story(s)!.at).toBe(T0 + 60_000)
+    s.stories.astrid = { chapter: STORIES.astrid.chapters.length, started: false, readyAt: s.minute + 240, done: [1, 2, 3, 4, 5] }
+    expect(story(s)).toBeUndefined()
   })
 })

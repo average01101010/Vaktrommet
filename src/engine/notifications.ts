@@ -1,4 +1,5 @@
 import { PROFESSIONS, SKILLS } from '@/data/professions'
+import { STORIES, STORY_ORDER } from '@/data/stories'
 import type { GameState } from '@/types'
 import { offlineCapHours } from './modifiers'
 import { gameMinutesToRealMs, liveMinute } from './time'
@@ -34,6 +35,18 @@ export function upcomingNotifications(state: GameState, nowMs: number): PlannedN
       at: nowMs + gameMinutesToRealMs(Math.max(0, s.course.endsAt - minute)),
       title: 'Kurs fullført',
       body: `${s.name} (${PROFESSIONS[s.profession].name.toLowerCase()}) er ferdig med kurs i ${SKILLS[s.course.skill].name.toLowerCase()}.`,
+    })
+  }
+  for (const id of STORY_ORDER) {
+    const def = STORIES[id]
+    const progress = state.stories[id]
+    // Første kapittel møter spilleren i spillet; etterpå sier hovedpersonen fra selv.
+    if (progress.started || progress.chapter === 0 || progress.chapter >= def.chapters.length || progress.readyAt <= minute) continue
+    out.push({
+      id: `historie-${id}`,
+      at: nowMs + gameMinutesToRealMs(progress.readyAt - minute),
+      title: `${def.name} vil fortelle deg noe`,
+      body: `Hun sitter på rom ${def.room} og venter på deg.`,
     })
   }
   return out.sort((a, b) => a.at - b.at)

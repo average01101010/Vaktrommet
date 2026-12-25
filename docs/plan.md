@@ -80,7 +80,7 @@ Fagutlysning er tilfeldig rekruttering betalt med kaffekopper, og kaffekopper sk
 
 ## Fasene
 
-### Fase 1 – Én beboer helt ferdig (bygges nå)
+### Fase 1 – Én beboer helt ferdig (bygget, skal prøves på folk)
 
 - Astrid flytter inn på et ekte rom på avdelingen, med esker, ønsker og en historie i fem kapitler.
 - Alle beboerrom ligger på rutenettet og kan innredes. Endringene vises på avdelingskartet.
