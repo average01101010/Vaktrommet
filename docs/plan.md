@@ -59,24 +59,25 @@ Testene i `src/engine/economy.test.ts` feiler hvis ventetiden passerer 14 timer 
 | Kjøp | Hvorfor det alltid er verdt noe | Status |
 |---|---|---|
 | **Ekstravakt** (tid) | Gir timer av egen inntjening. Fire timer er like mye verdt dag 3 som dag 300, og omtrent ett husprosjekt. | Finnes, betales med kaffekopper |
-| **Møbelserier** | Nye serier jevnlig, og nye rom å innrede for hver etasje. | Første særstykker bygges nå |
+| **Møbelserier** | Nye serier jevnlig, og nye rom å innrede for hver etasje. | 80 møbler finnes, 18 av dem koster kaffekopper |
 | **Klubben** (måned) | Egen serie hver måned, lengre drift når man er borte, lagrede turnuser. | Finnes som «Avdelingsleder Pluss», mangler serien |
 | **Tilsynspasset** (sesong) | Ny sti hver måned. Belønningene følger egen inntjening. | Finnes |
 | **Byggelag** | Flere husprosjekter samtidig. | Planlagt |
-| **Fortellinger** | Nye hovedpersoner med egne møbler og kapitler. | Planlagt |
+| **Fortellinger** | Nye hovedpersoner med egne møbler og kapitler. | Tre hovedpersoner finnes. Historiene er gratis |
+| **Klær og uniformer** | Man ser seg selv og de ansatte hele tiden. | Finnes |
 
 Spilleren skal ha lyst til å bruke penger fordi det gir noe fint eller sparer tid, ikke fordi spillet er ubehagelig uten. Det er også det som holder lengst: den som angrer på et kjøp, kjøper ikke igjen.
 
 ### Grenser vi setter selv
 
 - **Ønskene til beboerne kan alltid oppfylles med gratis ting.**
-- **Topplista kan ikke kjøpes.** I dag teller ekstravakter og pass med i driftspoengene. Det må skilles ut før betaling åpnes.
+- **Topplista kan ikke kjøpes.** Poeng fra ekstravakter og pass teller ikke lenger med. Det som gjenstår, er at kjøpt tid kan gi oppgraderinger tidligere, og de gir høyere drift. Det må avklares før betaling åpnes.
 - **Pris i kroner vises ved siden av kaffekopper.** Forbrukermyndighetene i EU og Norge krever at prisen på det man kjøper med spillvaluta også vises i ekte penger.
 - **Ingen tilfeldige kjøp for penger.** Se neste punkt.
 
-### Noe som må endres: Fagutlysning
+### Fagutlysning er endret
 
-Fagutlysning er tilfeldig rekruttering betalt med kaffekopper, og kaffekopper skal kunne kjøpes. Fra juni 2026 gir betalte, tilfeldige belønninger 16-årsgrense hos PEGI, og tidsbegrensede tilbud gir 12-årsgrense. Forslag: Fagutlysning viser tre søkere, og spilleren velger én. Da er det et kjøp man ser hva er.
+Fagutlysning var tilfeldig rekruttering betalt med kaffekopper. Fra juni 2026 gir betalte, tilfeldige belønninger 16-årsgrense hos PEGI, og tidsbegrensede tilbud gir 12-årsgrense. Nå viser den tre søkere, og spilleren velger én. Man ser hva man betaler for.
 
 ## Fasene
 
@@ -91,14 +92,16 @@ Fagutlysning er tilfeldig rekruttering betalt med kaffekopper, og kaffekopper sk
 
 **Ferdig når:** fem til åtte personer i målgruppen har spilt det, og vi har sett om de smiler når Astrid ser rommet sitt.
 
-### Fase 2 – Deg selv og hverdagen
+### Fase 2 – Deg selv og hverdagen (bygget, skal prøves på folk)
 
-- Egen figur med hår, klær og kontor. Uniformer til de ansatte.
-- Stell med hendene: vanne planter, re opp, sette fram kaffe, pynte til bursdag.
-- To–tre hovedpersoner til, med historier som griper inn i hverandre.
-- Rolig innstilling, der turnus og avvik går mer av seg selv.
-- Før og etter-bilder som kan deles.
-- Første husprosjekt man kan se: hagen vokser rundt huset.
+- Egen figur med hår og klær, som går rundt på avdelingen. Uniformer til de ansatte.
+- Stell med hendene, gaver fra beboerne og en avdelingskatt.
+- Halvard og Grete, med historier som griper inn i Astrids.
+- 23 romønsker fra de andre beboerne, uten slutt.
+- Hagen vokser rundt huset og følger årstidene.
+- Roligere start, og bilder av rommet før og etter.
+
+**Gjenstår:** eget kontor å innrede, og en rolig innstilling der turnus og avvik går mer av seg selv.
 
 ### Fase 3 – Hele huset
 
@@ -110,7 +113,7 @@ Fagutlysning er tilfeldig rekruttering betalt med kaffekopper, og kaffekopper sk
 
 - Konto, og eierskap lagret på tjener.
 - Betaling med pris i kroner, angrerett og vilkår.
-- Toppliste som ikke kan kjøpes. Fagutlysning uten tilfeldigheter.
+- Siste avklaring om topplista: skal kjøpt tid kunne gi oppgraderinger tidligere?
 - Lanseringskatalog på 200–250 møbler, og butikk med søk og serier.
 - Årshjulet: jul, påske, 17. mai og sankthans.
 
@@ -124,7 +127,7 @@ En ny serie i fast takt, og en ny hovedperson omtrent hver måned.
 
 | Valg | Når | Min anbefaling |
 |---|---|---|
-| Fagutlysning: tre søkere å velge mellom? | Før fase 4 | Ja |
+| Skal ekstravakter telle for topplista på noen måte? | Før fase 4 | Nei. Egen liste for dem som ikke har kjøpt tid, eller en grense per uke |
 | Web, appbutikk eller begge? | Før fase 4 | Web først |
 | Hva koster klubben? | Før fase 4 | Prøv 59 kr i måneden, som i dag |
 | Øvre grense for kjøp per måned? | Før fase 4 | Ja, satt høyt og synlig. Det bygger tillit. |

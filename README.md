@@ -1,9 +1,11 @@
 # Vaktrommet
 
-Et nettleserbasert idle- og managementspill (PWA) for norsk helse- og omsorgssektor.
-Du er avdelingsleder på et sykehjem og bygger avdelingen fra «sliten» til kompetansesenter:
-sett opp vaktlag med riktig faglig sammensetning, invester i utstyr og metodikk, og løs
-Post-it-dilemmaene som dukker opp på korktavla.
+Et koselig, endeløst spill (PWA) om å ta vare på mennesker og gjøre et hus til sitt eget.
+Du er avdelingsleder på et norsk sykehjem. Du innreder rommene til beboerne, steller dem, følger
+historiene deres og ser hagen vokse rundt huset. Rammen er ekte drift: vaktlag med riktig faglig
+sammensetning, utstyr, metodikk og dilemmaer på korktavla.
+
+Planen videre ligger i `docs/plan.md`.
 
 ## Kom i gang
 
@@ -25,6 +27,9 @@ src/
 ├─ data/        Innhold og balanse: balance.ts er eneste kilde til tall motoren bruker
 │   ├─ residents.ts    Kliniske beboerprofiler (behov per vakt og egenskap)
 │   ├─ stories.ts      Hovedpersonene: kapitler, ønsker og minner
+│   ├─ roomWishes.ts   Romønskene til de andre beboerne
+│   ├─ care.ts         Stell, bånd og gaver
+│   ├─ wardrobe.ts     Klær, uniformer og pynt
 │   ├─ house.ts        Husets fellesprosjekter
 │   ├─ wards.ts        Avdelingstyper med beboermiks, modifikatorer og fagbok
 │   └─ dilemmas/       Dilemmabanken, én fil per tema, og historiekjedene
@@ -34,12 +39,14 @@ src/
 │   ├─ simulation.ts   step / simulate / catchUp: én fast steglengde for alt
 │   ├─ dilemmas.ts     Kontekstuell utvelgelse, beboer-injeksjon i tekstene og historiekjeder
 │   ├─ migrate.ts      migrateGameState(): løfter eldre lagringer uten å nullstille
+│   ├─ care.ts         Stell, ønsker, gaver og avdelingskatten
+│   ├─ home.ts, rooms.ts   Rom, lager, kjøp og historienes gang
 │   ├─ scoring.ts      Driftsligaen og Kvalitetsindeksen
 │   └─ actions.ts      Alle spillerhandlinger som rene funksjoner, inkl. avdelingsrotasjon
 ├─ furni/       Møbelkatalog, rutenett, overflater og priser (ren data og rene funksjoner)
 ├─ store/       Zustand-store med debouncet lagring + spill-loop
 ├─ services/    Supabase-klient, toppliste, kroker for betaling og rewarded video
-└─ components/  layout/ · ward/ (isometrisk canvas, beboere, rotasjon) · staff/ · upgrades/ · league/
+└─ components/  home/ (deg selv, stell, katt, gaver, hage) · layout/ · ward/ (isometrisk canvas, beboere, rotasjon) · staff/ · upgrades/ · league/
                 · profile/ (Profil & Innstillinger: identitet, karriere, sikkerhetskopi, preferanser)
 supabase/migrations/   Databaseskjema (ikke kjørt automatisk)
 ```
@@ -87,19 +94,31 @@ Hvert beboerrom ligger på et rutenett (4 × 6 ruter) og innredes av spilleren. 
 - **Innsyn** (`drawRoom.ts`): høye møbler som står foran beboeren eller møbelet man holder, blir gjennomsiktige.
 - **Miniatyrer** (`thumb.ts`) tegnes av spillet selv med samme kode som rommet.
 
-Katalogen har 29 møbler: tre stilfamilier (Furuhytta, Teak fra 60-tallet, Bestemors stue), tekstil og grønt, kommunens standard, tre særstykker og Astrids egne ting.
+Katalogen har 80 møbler: fem stilfamilier (Furuhytta, Teak fra 60-tallet, Bestemors stue, Hagestua, Sjøbua), tekstil og grønt, særstykker, en juleserie, kommunens standard, gaver fra beboerne og hovedpersonenes egne ting.
+
+**Før og etter** (`BeforeAfter.tsx`): rommet tegnes to ganger, slik det var og slik det er nå, med et skille man drar over bildet. Begge kan lagres på ett ark.
 
 ## Hovedpersonene
 
-Noen beboere bor på avdelingen for godt og har en historie. Den første er **Astrid** på rom 1.
+Tre beboere bor på avdelingen for godt og har hver sin historie på fem kapitler: **Astrid** på rom 1, **Halvard** på rom 2 og **Grete** på rom 3. Historiene griper inn i hverandre: noen kapitler venter på at en annen har kommet langt nok, og de besøker hverandre på rommene.
 
-- **Innhold** (`data/stories.ts`): fem kapitler med samtale, et ønske om rommet, en reaksjon og et minne til minneboka. Et ønske er data (noe ved vinduet, to ting inntil hverandre, eller ledig gulv), så nye kapitler ikke krever ny kode.
+- **Innhold** (`data/stories.ts`): fem kapitler med samtale, et ønske om rommet, en reaksjon og et minne til minneboka. Et ønske er data (noe ved vinduet, to ting inntil hverandre, eller ledig gulv), så nye kapitler ikke krever ny kode. Et ønske gjelder først når noen kommer fram til tingen fra døra (`wishTarget`).
 - **Motor** (`engine/rooms.ts`, `engine/home.ts`): `storyPhase` sier om hovedpersonen har noe å fortelle, venter på at ønsket oppfylles, eller trenger tid. Kapitlene åpner seg med økende mellomrom.
 - **I spillet**: kort på avdelingsfanen (`StoryCard.tsx`), hjerte over rommet på kartet, samtalen i rommet (`StoryTalk.tsx`) og minneboka i romarket. Når et nytt kapittel er klart, kommer det et varsel dersom varsler er på.
+
+## Deg selv og hverdagen
+
+- **Egen figur** (`MeStudio.tsx`): spilleren lager seg selv ved første start, går dit hun trykker på kartet, og er med på rommene. Klær og uniformer velges i samme vindu.
+- **Stell** (`engine/care.ts`, `CareStudio.tsx`): små oppgaver som gjøres med fingeren, for eksempel å gre hår, skjenke noe varmt eller lakke negler. De gir hjerter, og hjerter gir gaver. Det straffer seg aldri å la være.
+- **Romønsker** (`data/roomWishes.ts`): 23 ønsker fra vanlige beboere, ett om gangen, uten slutt. Alle kan oppfylles med driftsmidler eller ting man har.
+- **Avdelingskatten** går rundt på avdelingen, legger seg der det er godt å ligge, og finner ting.
+- **Rolig start** (`calmStart` i `engine/actions.ts`): den første stunden viser bare huset og Astrid. Resten kommer når hun er på plass, når spilleren gjør noe annet, eller når første vakt er over.
 
 ## Huset – det endeløse laget
 
 Under **Utstyr & Fag → Huset** ligger fire fellesprosjekter uten øverste nivå (`data/house.ts`). De følger med når avdelingen overleveres. Prisen stiger litt raskere enn inntekten, så ventetiden på neste nivå vokser sakte, men stopper aldri opp. Alle varige bonuser på penger legges sammen i én pott (`engine/modifiers.ts`) i stedet for å ganges med hverandre; ellers ville inntekten løpt fra prisene. `engine/economy.test.ts` spiller hele den første avdelingen og litt til, regner videre på opptil tre år, og passer på at det alltid er noe å kjøpe.
+
+Prosjektet **Hagen** er synlig: hvert nivå setter ut én ny ting rundt huset, og hvert tiende nivå gir noe stort, for eksempel drivhus, dam, høner eller lysthus (`plan/gardenPlan.ts`). Årstiden følger kalenderen, og beboerne bruker hagen om dagen. Når alt er satt ut (nivå 122), skifter blomsterbedene farge for hvert nivå.
 
 ## Avdelingskartet
 
