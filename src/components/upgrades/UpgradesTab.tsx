@@ -3,6 +3,7 @@ import { UPGRADE_BY_ID, UPGRADES_BY_TRACK, upgradeCost } from '@/data/upgrades'
 import { HOUSE_PROJECTS, HOUSE_STAGE, houseStage } from '@/data/house'
 import { expectedRates, houseStatus, upgradeStatus } from '@/engine/actions'
 import { cx, fmtCompact, fmtDuration, fmtInt } from '@/lib/format'
+import { nextInGarden } from '../ward/plan/gardenPlan'
 import { useGame } from '@/store/gameStore'
 import { useGameState } from '@/store/selectors'
 import type { UpgradeDef, UpgradeId, UpgradeTrack } from '@/types'
@@ -178,6 +179,11 @@ function HousePanel() {
                 <span key={i} className={cx('h-2 flex-1 rounded-full', i < stage.into ? 'bg-rav' : 'bg-blekk/10')} />
               ))}
             </div>
+            {def.id === 'hage' && (
+              <p className="mt-2 text-[12.5px] leading-snug text-blekk-2">
+                Neste som settes ut: <strong className="text-blekk">{nextInGarden(st.level)}</strong>. Du ser den på kartet.
+              </p>
+            )}
             <p className="mt-2 text-[12.5px] font-bold text-skog">{st.level > 0 ? def.describe(st.level) : def.effectText}</p>
             <button className={cx('knapp mt-3 w-full !py-2.5', st.affordable && !st.locked ? 'knapp-primar' : 'knapp-flat')} disabled={!st.affordable || Boolean(st.locked)} onClick={() => build(def.id)}>
               {st.locked ? (

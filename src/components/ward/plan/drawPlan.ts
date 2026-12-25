@@ -10,6 +10,8 @@ import { WARD_LOOKS, type WardLook } from '../scene/layout'
 import { DOOR_W, type FloorPlan, type PlanRoom, type Pt } from './floorPlan'
 import type { LampState, PlanFigure } from './planAgents'
 import { blend, box, C, darken, faces, LOW, MID, onFloor, onPlaneX, onPlaneY, P, poly, quad, roundRect, Scene, T, tiles, WALL_H, type Ctx } from './planKit'
+import { drawBackdrop, drawGround, drawNextSpot, drawSparkle, furnishGarden, groundsOf } from './drawGarden'
+import { behindHouse, type Garden, type GardenItem } from './gardenPlan'
 import { furnishCorridor, furnishRoom } from './planRooms'
 
 /**
@@ -42,6 +44,11 @@ export interface PlanDrawState {
   notes: number
   selected: string | null
   followed: string | null
+  garden: Garden
+  /** Noe som nettopp er satt opp i hagen, og hvor mange sekunder siden. */
+  fresh: { item: GardenItem; age: number } | null
+  /** Der neste ting i hagen kommer, når spilleren ser på hagen. */
+  next: GardenItem | null
 }
 
 export function viewFor(cam: Camera, width: number, height: number): View {
@@ -97,35 +104,23 @@ const GLASS_ROOMS = new Set(['vaktrom', 'kontor', 'moterom'])
 // ---------------------------------------------------------------------------
 
 function drawSlab(ctx: Ctx, v: View, plan: FloorPlan, look: WardLook): void {
-  // Myk skygge under dioramaet
-  const [cx, cy] = P(v, plan.builtW / 2, plan.h / 2, -0.3)
-  const r = v.tw * (plan.builtW + plan.h) * 0.3
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r)
-  g.addColorStop(0, 'rgba(28,37,38,0.2)')
-  g.addColorStop(0.6, 'rgba(28,37,38,0.1)')
-  g.addColorStop(1, 'rgba(28,37,38,0)')
-  ctx.save()
-  ctx.translate(cx, cy + v.tw * 0.5)
-  ctx.scale(1, 0.5)
-  ctx.translate(-cx, -cy)
-  ctx.fillStyle = g
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
-  ctx.restore()
-
   // Byggetomter: stiplet omriss og stikker der neste rom kan komme
   for (const room of plan.rooms) {
     if (room.kind !== 'tomt') continue
     ctx.save()
     ctx.setLineDash([v.tw * 0.2, v.tw * 0.14])
-    poly(ctx, quad(v, room.x + 0.14, room.y + 0.14, room.w - 0.28, room.h - 0.28, -0.2), 'rgba(201,157,107,0.16)', 'rgba(140,105,60,0.55)', Math.max(1, v.tw * 0.035))
+    poly(ctx, quad(v, room.x + 0.14, room.y + 0.14, room.w - 0.28, room.h - 0.28, 0), 'rgba(201,157,107,0.16)', 'rgba(140,105,60,0.55)', Math.max(1, v.tw * 0.035))
     ctx.restore()
     for (const [px, py] of [[room.x + 0.14, room.y + 0.14], [room.x + room.w - 0.14, room.y + 0.14], [room.x + 0.14, room.y + room.h - 0.14], [room.x + room.w - 0.14, room.y + room.h - 0.14]]) {
-      box(ctx, v, px - 0.03, py - 0.03, -0.2, 0.06, 0.06, 0.3, faces('#C99D6B'))
-      box(ctx, v, px - 0.03, py - 0.03, 0.1, 0.06, 0.06, 0.06, faces('#D97736'))
+      box(ctx, v, px - 0.03, py - 0.03, 0, 0.06, 0.06, 0.26, faces('#C99D6B'))
+      box(ctx, v, px - 0.03, py - 0.03, 0.26, 0.06, 0.06, 0.06, faces('#D97736'))
     }
   }
 
-  box(ctx, v, 0, 0, -0.22, plan.builtW, plan.h, 0.22, { top: '#C9A77C', left: '#9A7A52', right: '#86683F' })
+  // Grunnmuren, med en smal skygge mot plenen
+  poly(ctx, quad(v, -0.1, -0.1, plan.builtW + 0.32, plan.h + 0.34, 0), 'rgba(40,50,30,0.2)')
+  poly(ctx, quad(v, -0.06, -0.06, plan.builtW + 0.14, plan.h + 0.14, 0.001), '#CFC6B4')
+  poly(ctx, quad(v, 0, 0, plan.builtW, plan.h, 0.001), '#C9A77C')
   // Korridoren: linoleum med kantstriper og fliser
   const c = plan.corridor
   poly(ctx, quad(v, 0, c.y, plan.builtW, c.h), look.lino)
@@ -734,6 +729,9 @@ export class PlanRenderer {
   private stepAt = 0
 
   private build(plan: FloorPlan, st: PlanDrawState, uc: number, bucketMinute: number): void {
+    const g = groundsOf(plan, st.garden)
+    const left = g.x0 - (g.water ? 3 : 0)
+    const above = Math.max(WALL_H + 0.9, 5) * 0.56
     const ward = plan.wardType
     const look = WARD_LOOKS[ward]
     const cv: View = {
@@ -741,10 +739,10 @@ export class PlanRenderer {
       th: uc / 2,
       zh: uc * 0.56,
       s: uc / 50,
-      ox: ((plan.h + 1.2) * uc) / 2,
-      oy: (WALL_H + 0.9) * 0.56 * uc,
-      width: Math.ceil(((plan.w + plan.h + 2.4) * uc) / 2),
-      height: Math.ceil((WALL_H + 0.9) * 0.56 * uc + ((plan.w + plan.h) * uc) / 4 + 0.6 * uc),
+      ox: ((g.y1 - left + 0.4) * uc) / 2,
+      oy: above * uc,
+      width: Math.ceil(((g.x1 - left + g.y1 - g.y0 + 0.8) * uc) / 2),
+      height: Math.ceil(above * uc + ((g.x1 + g.y1) * uc) / 4 + 0.4 * uc),
     }
     this.cacheView = cv
     this.cache.width = cv.width
@@ -756,6 +754,8 @@ export class PlanRenderer {
     ctx.clearRect(0, 0, cv.width, cv.height)
     ctx.lineJoin = 'round'
     const sc = new Scene(ctx, this.view, st.time, lighting(bucketMinute, look))
+    drawGround(ctx, this.view, plan, st.garden)
+    drawBackdrop(sc, plan, st.garden)
     drawSlab(ctx, this.view, plan, look)
     for (const room of plan.rooms) {
       const before = sc.pendants.length
@@ -767,6 +767,7 @@ export class PlanRenderer {
     drawBackWalls(sc, plan, look)
     addWalls(sc, plan, look)
     addDoors(sc, plan, look)
+    furnishGarden(sc, plan, st.garden, bucketMinute)
     sc.flush()
     this.sc = sc
   }
@@ -780,8 +781,10 @@ export class PlanRenderer {
     if (wanted !== this.step && (this.step === 0 || now - this.stepAt > 260)) this.step = wanted
     if (wanted === this.step) this.stepAt = now
     // Himmelen i vinduene, klokka og dekketøyet følger tida i grove trinn.
-    const bucket = Math.floor(st.minuteOfDay / 30)
-    const key = `${plan.wardType}|${plan.beds}|${plan.signature}|${this.step}|${bucket}|${mealNow(st.minuteOfDay)}|${st.notes}`
+    // Midt på dagen og natta endrer lyset seg lite, og da holder det med én gang i timen.
+    const steady = (st.minuteOfDay >= 600 && st.minuteOfDay < 900) || st.minuteOfDay >= 1380 || st.minuteOfDay < 240
+    const bucket = Math.floor(st.minuteOfDay / (steady ? 60 : 30)) + (steady ? 100 : 0)
+    const key = `${plan.wardType}|${plan.beds}|${plan.signature}|${this.step}|${bucket}|${mealNow(st.minuteOfDay)}|${st.notes}|${st.garden.level}|${st.garden.season}`
     if (key !== this.key || !this.sc) {
       this.key = key
       this.build(plan, st, this.step, st.minuteOfDay)
@@ -841,6 +844,8 @@ export class PlanRenderer {
       // Korridoren er dempet om natta, vaktrommet lyser, og det er mørkt der noen sover eller ingen er.
       p.on = id === 'vaktrom' ? 1 : !id ? 1 - 0.4 * sc.L.night : asleep.has(id) && !occupied.has(id) ? 0.08 : sc.L.night > 0.5 && !occupied.has(id) ? 0.2 : 1
     }
+    if (st.next) drawNextSpot(ctx, v, plan, st.next, st.time)
+    if (st.fresh) drawSparkle(ctx, v, plan, st.fresh.item, st.fresh.age)
     drawPendants(sc)
     applyLighting(sc, this.light, this.lctx)
     drawSignals(sc, st)
@@ -893,8 +898,9 @@ export class PlanRenderer {
     }
     const figures = [...st.figures].sort((a, b) => figureDepth(a) - figureDepth(b))
     for (const key of this.masks.keys()) if (!figures.some((f) => f.key === key)) this.masks.delete(key)
-    sc.margin = 1.1
+    sc.margin = 1.5
     for (const f of figures) {
+      if (behindHouse(f.x, f.y, st.plan.h)) continue
       const [fx, fy] = P(v, f.x, f.y, 0)
       const bx = Math.round(fx - bw / 2)
       const by = Math.round(fy - bh + v.tw * 0.45)

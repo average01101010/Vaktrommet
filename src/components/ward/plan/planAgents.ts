@@ -5,6 +5,7 @@ import { styleFor, type FigureStyle } from '../scene/character'
 import { HAIR_COLORS, SKIN_TONES } from '../scene/palette'
 import { STORY_STYLES } from '../scene/storyStyles'
 import { LIFT } from '../furni/render'
+import { behindHouse, OUTSIDE, wayAcross, wayIn, wayOut, type Garden } from './gardenPlan'
 import { bedRoomId, DINING_SEATS, LOUNGE_SEATS, routeBetween, type FloorPlan, type PlanRoom, type Pt } from './floorPlan'
 
 /**
@@ -161,8 +162,31 @@ function atHome(room: PlanRoom, want: 'seng' | 'stol'): Goal {
   return { id: id('staar', room.spots.inne), room: room.id, at: room.spots.inne, pose: 'staar' }
 }
 
+/** En sitteplass eller et sted å stå i hagen. */
+function inGarden(garden: Garden, pick: number, ids: string): Goal {
+  const n = garden.seats.length
+  // Benkene er mest populære, men noen vil heller stå og se på noe.
+  const seat = n > 0 && pick < 0.75 ? garden.seats[Math.floor((pick / 0.75) * n)] : null
+  if (seat) return { id: `ute-${ids}${seat.at[0].toFixed(2)}`, room: OUTSIDE, at: seat.at, pose: 'sitter', z: seat.z, lift: 0.36 }
+  const view = garden.views[Math.floor(frac(pick * 7.3) * garden.views.length)]
+  return { id: `ute-${ids}${view[0].toFixed(2)}`, room: OUTSIDE, at: view, pose: 'staar' }
+}
+
+const frac = (v: number) => v - Math.floor(v)
+
+/**
+ * Om dagen er noen ute i hagen. De blir der lenge, for veien ut er lang med
+ * rullator. Jo mer hagen har å by på, desto flere vil ut.
+ */
+function outdoors(garden: Garden, r: PlanResidentInput, ctx: PlanContext): boolean {
+  const winter = garden.season === 'vinter'
+  const [from, to] = winter ? [11 * 60, 15 * 60] : [9 * 60 + 45, 17 * 60 + 45]
+  if (ctx.minuteOfDay < from || ctx.minuteOfDay >= to || r.profile === 'palliasjon') return false
+  return hash(r.id, ctx.day * 31 + 5) < Math.min(0.36, 0.13 + garden.level * 0.012) * (winter ? 0.75 : 1)
+}
+
 /** Hvor beboeren hører hjemme akkurat nå. Ren funksjon av klokka. */
-function residentGoal(plan: FloorPlan, r: PlanResidentInput, index: number, ctx: PlanContext): Goal {
+function residentGoal(plan: FloorPlan, garden: Garden | null, r: PlanResidentInput, index: number, ctx: PlanContext): Goal {
   const home = plan.byId[bedRoomId(r.room)]
   const inBed = atHome(home, 'seng')
   const inChair = atHome(home, 'stol')
@@ -171,6 +195,7 @@ function residentGoal(plan: FloorPlan, r: PlanResidentInput, index: number, ctx:
   const offset = Math.round((hash(r.id, 11) - 0.5) * 50)
   if (m >= BEDTIME + offset || m < WAKE + offset) return inBed
   const frail = r.profile === 'palliasjon'
+  if (garden && outdoors(garden, r, ctx)) return inGarden(garden, hash(r.id, ctx.day * 13 + Math.floor(m / 150)), `${Math.floor(m / 150)}-`)
   if (mealAt(m)) {
     // De skrøpeligste får maten på rommet.
     if (frail) return inChair
@@ -195,18 +220,31 @@ function residentGoal(plan: FloorPlan, r: PlanResidentInput, index: number, ctx:
 
 const SEAT_CAPACITY = 1
 
+/** Veien til målet, inne, ute eller gjennom døra. */
+function route(plan: FloorPlan, f: PlanFigure, goal: Goal): Pt[] {
+  const from: Pt = [f.x, f.y]
+  const out = f.room === OUTSIDE
+  const doorY = plan.entrance[1]
+  const door: Pt = [0.4, doorY]
+  if (out && goal.room === OUTSIDE) return wayAcross(plan.h, from, goal.at)
+  if (out) return [...wayIn(doorY, plan.h, from), door, ...routeBetween(plan, door, null, goal.at, goal.room, f.lane)]
+  if (goal.room === OUTSIDE) return [...routeBetween(plan, from, f.room, door, null, f.lane), ...wayOut(doorY, plan.h, goal.at)]
+  return routeBetween(plan, from, f.room, goal.at, goal.room, f.lane)
+}
+
 function sendTo(plan: FloorPlan, f: PlanFigure, goal: Goal): void {
   f.goal = goal.id
   f.goalRoom = goal.room
   f.restPose = goal.pose
   settle(f, goal)
-  f.path = routeBetween(plan, [f.x, f.y], f.room, goal.at, goal.room, f.lane)
+  f.path = route(plan, f, goal)
   if (f.path.length > 0) f.pose = 'staar'
 }
 
 function step(plan: FloorPlan, f: PlanFigure, dt: number): void {
   f.walking = false
-  let budget = f.speed * dt
+  // Bak huset er det ingen som ser dem, så der går det fort.
+  let budget = f.speed * dt * (behindHouse(f.x, f.y, plan.h) ? 9 : 1)
   while (budget > 0 && f.path.length > 0) {
     const [tx, ty] = f.path[0]
     const dx = tx - f.x
@@ -226,8 +264,9 @@ function step(plan: FloorPlan, f: PlanFigure, dt: number): void {
     f.walking = true
   }
   if (f.walking) f.phase += dt * (5 + f.speed * 2.2)
+  const outside = f.x < -0.05 || f.y > plan.h + 0.05
   const inCorridor = f.y > plan.corridor.y && f.y < plan.corridor.y + plan.corridor.h
-  f.room = inCorridor ? null : (plan.rooms.find((r) => f.x >= r.x && f.x <= r.x + r.w && f.y >= r.y && f.y <= r.y + r.h)?.id ?? null)
+  f.room = outside ? OUTSIDE : inCorridor ? null : (plan.rooms.find((r) => f.x >= r.x && f.x <= r.x + r.w && f.y >= r.y && f.y <= r.y + r.h)?.id ?? null)
   if (f.path.length === 0) f.pose = f.restPose
 }
 
@@ -258,33 +297,38 @@ export class PlanCrowd {
     return this.figures.find((f) => f.key === key)
   }
 
-  update(dt: number, plan: FloorPlan, residents: PlanResidentInput[], crew: AgentInput[], staffNames: Record<string, string>, ctx: PlanContext, look?: PlanLook): void {
+  update(dt: number, plan: FloorPlan, residents: PlanResidentInput[], crew: AgentInput[], staffNames: Record<string, string>, ctx: PlanContext, garden: Garden, look?: PlanLook): void {
     const key = `${plan.wardType}|${plan.beds}`
     if (key !== this.planKey) {
       this.planKey = key
       this.figures = []
       this.lamps.clear()
     }
-    this.syncResidents(plan, residents, ctx)
+    this.syncResidents(plan, garden, residents, ctx)
     this.syncCrew(plan, crew, staffNames, look?.uniform ?? 'standard')
     if (look) this.syncLook(plan, look, ctx)
     this.updateLamps(dt, ctx)
     for (const f of this.figures) {
-      if (f.kind === 'meg') this.thinkMe(dt, plan, f, ctx)
-      if (f.kind === 'katt') this.thinkCat(dt, plan, f, residents, ctx)
+      if (f.kind === 'meg') this.thinkMe(dt, plan, garden, f, ctx)
+      if (f.kind === 'katt') this.thinkCat(dt, plan, garden, f, residents, ctx)
       if (f.kind === 'ansatt') this.thinkStaff(dt, plan, f, residents, ctx)
       step(plan, f, dt)
     }
   }
 
-  private syncResidents(plan: FloorPlan, residents: PlanResidentInput[], ctx: PlanContext): void {
+  private syncResidents(plan: FloorPlan, garden: Garden, residents: PlanResidentInput[], ctx: PlanContext): void {
     const wanted = new Set(residents.map((r) => `b${r.id}`))
     this.figures = this.figures.filter((f) => f.kind !== 'beboer' || wanted.has(f.key))
     const taken = new Map<string, number>()
     residents.forEach((r, index) => {
       if (!plan.byId[bedRoomId(r.room)] || plan.byId[bedRoomId(r.room)].kind !== 'beboer') return
-      let goal = residentGoal(plan, r, index, ctx)
+      let goal = residentGoal(plan, garden, r, index, ctx)
       // Er plassen i stua opptatt, blir beboeren på rommet i stedet.
+      // Er plassen i hagen opptatt, gjør beboeren det samme som de som er inne.
+      if (goal.room === OUTSIDE) {
+        if (taken.has(goal.id)) goal = residentGoal(plan, null, r, index, ctx)
+        else taken.set(goal.id, 1)
+      }
       if (goal.id.startsWith('stue-')) {
         const n = taken.get(goal.id) ?? 0
         taken.set(goal.id, n + 1)
@@ -308,7 +352,7 @@ export class PlanCrowd {
     })
   }
 
-  /** Send spilleren til et punkt på kartet. */
+  /** Send spilleren til et punkt på kartet. For hagen er rommet OUTSIDE. */
   sendMe(plan: FloorPlan, at: Pt, room: string | null): void {
     const f = this.find('meg')
     if (!f) return
@@ -352,7 +396,7 @@ export class PlanCrowd {
     cat.cat = look.cat
   }
 
-  private thinkMe(dt: number, plan: FloorPlan, f: PlanFigure, ctx: PlanContext): void {
+  private thinkMe(dt: number, plan: FloorPlan, garden: Garden, f: PlanFigure, ctx: PlanContext): void {
     f.speed = f.baseSpeed
     if (f.path.length > 0 || this.visiting) return
     f.wait -= dt
@@ -361,12 +405,15 @@ export class PlanCrowd {
     const v = plan.byId.vaktrom
     const stroll: Pt = [plan.corridor.x + 1 + Math.random() * (plan.builtW - 2), plan.corridor.y + plan.corridor.h * (0.35 + Math.random() * 0.3)]
     const roll = Math.random()
-    if (roll < 0.45) sendTo(plan, f, { id: `tur-${Math.random()}`, room: null, at: stroll, pose: 'staar' })
+    if (roll > 0.88 && !ctx.night) {
+      f.wait += 10
+      sendTo(plan, f, inGarden(garden, Math.random(), `meg-${Math.random()}`))
+    } else if (roll < 0.45) sendTo(plan, f, { id: `tur-${Math.random()}`, room: null, at: stroll, pose: 'staar' })
     else if (roll < 0.7 && !ctx.night) sendTo(plan, f, { id: 'min-stue', room: 'stue', at: [plan.byId.stue.x + 1.6 + Math.random() * 1.4, plan.byId.stue.y + 3.5], pose: 'staar' })
     else sendTo(plan, f, { id: 'min-kaffe', room: 'vaktrom', at: v.spots.kaffe, pose: 'staar' })
   }
 
-  private thinkCat(dt: number, plan: FloorPlan, f: PlanFigure, residents: PlanResidentInput[], ctx: PlanContext): void {
+  private thinkCat(dt: number, plan: FloorPlan, garden: Garden, f: PlanFigure, residents: PlanResidentInput[], ctx: PlanContext): void {
     if (f.path.length > 0) return
     f.wait -= dt
     if (f.wait > 0) return
@@ -385,6 +432,10 @@ export class PlanCrowd {
     const roll = Math.random()
     if (roll < 0.3 && me && me.path.length === 0 && !this.visiting) {
       sendTo(plan, f, { id: `hos-meg-${Math.random()}`, room: me.room, at: [me.x + 0.45, me.y + 0.1], pose: 'staar' })
+    } else if (roll < 0.4 && !ctx.night && garden.season !== 'vinter') {
+      // I sola ved husveggen
+      sendTo(plan, f, { id: `ute-katt-${Math.random()}`, room: OUTSIDE, at: [1 + Math.random() * 9, plan.h + 1.05], pose: 'ligger', z: 0, lift: 0.04, head: [0, 0] })
+      f.wait += 26
     } else if (roll < 0.55) {
       const stue = plan.byId.stue
       sendTo(plan, f, { id: 'soler-seg', room: 'stue', at: [stue.x + 1.2, stue.y + stue.h - 0.7], pose: 'ligger', z: 0, lift: 0.04, head: [0, 0] })

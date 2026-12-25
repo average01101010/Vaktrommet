@@ -36,6 +36,7 @@ import { CareStudio } from '../home/CareStudio'
 import { CatCard, CatSheet } from '../home/CatSheet'
 import { GiftSheet } from '../home/GiftSheet'
 import { HomeDock } from '../home/HomeDock'
+import { GardenBar } from '../home/GardenBar'
 import { MeStudio } from '../home/MeStudio'
 import type { BubbleKind } from './scene/careIcons'
 import { playerStyle } from './scene/playerStyle'
@@ -80,6 +81,8 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   const [followed, setFollowed] = useState<string | null>(null)
   /** Den lille stunden man er i gang med. */
   const [care, setCare] = useState<CareTask | null>(null)
+  /** Spilleren holder på med hagen: kartet viser den, og linja nederst lar en bygge videre. */
+  const [garden, setGarden] = useState(false)
   const [overlay, setOverlay] = useState<'meg' | 'gave' | 'katt' | null>(null)
   // Et trykk på et rom der noen vil ha en stund, går rett dit. Hovedpersonens hjerte går foran.
   const openRoom = (r: PlanRoom) => {
@@ -176,7 +179,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           />
           {view === 'kart' ? (
             <WardMap
-              className="relative aspect-[10/8] w-full sm:aspect-[10/7]"
+              className="relative aspect-square w-full sm:aspect-[10/8]"
               minute={game.minute}
               lastTickAt={game.lastTickAt}
               wardType={game.wardType}
@@ -197,6 +200,9 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               followed={followedName ? followed : null}
               onRoom={openRoom}
               onStopFollow={() => setFollowed(null)}
+              gardenLevel={game.house.hage}
+              gardenOpen={garden}
+              onGarden={() => setGarden(true)}
             />
           ) : (
             <WardScene
@@ -264,7 +270,10 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               Ingen på vakt! Sett opp {SHIFTS[shift].name.toLowerCase()} i turnusen →
             </button>
           )}
-          {view === 'kart' && game.profile.onboarded && <HomeDock onMe={() => setOverlay('meg')} onGift={() => setOverlay('gave')} />}
+          {view === 'kart' && game.profile.onboarded && !garden && (
+            <HomeDock onMe={() => setOverlay('meg')} onGift={() => setOverlay('gave')} onGarden={() => setGarden(true)} />
+          )}
+          {view === 'kart' && garden && <GardenBar onClose={() => setGarden(false)} />}
           {/* Framdrift i vakta */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-papir/95 to-papir/0 px-3 pt-5 pb-2">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blekk/10">

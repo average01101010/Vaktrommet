@@ -1,3 +1,5 @@
+import { currentSeason } from '../plan/gardenPlan'
+import { HILLS } from '../plan/planKit'
 import type { UpgradeLevels, WardTypeId } from '@/types'
 import { walkerDepth, walkerPoint, type Crew, type ResidentAgent, type Walker } from './agents'
 import { agentPose, drawBubble, drawFigure, residentPose, residentStyle, styleFor } from './character'
@@ -294,7 +296,7 @@ function drawLeftWall(ctx: CanvasRenderingContext2D, v: View, L: Light, up: Upgr
         ctx.fill()
       }
       // Åser
-      ctx.fillStyle = mixRgb(mix('#8FB39A', '#5E6F8F', L.warm), '#1A2848', L.night)
+      ctx.fillStyle = mixRgb(mix(HILLS[currentSeason()], '#5E6F8F', L.warm), '#1A2848', L.night)
       ctx.beginPath()
       ctx.moveTo(x0, top + h)
       ctx.quadraticCurveTo(x0 + 50, top + h - 46, x0 + 100, top + h - 16)

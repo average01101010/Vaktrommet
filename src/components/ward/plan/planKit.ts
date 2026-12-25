@@ -1,4 +1,5 @@
 import type { Light } from '../scene/draw'
+import { currentSeason } from './gardenPlan'
 import { box, hexToRgb, onFloor, onPlaneX, onPlaneY, P, poly, roundRect, type BoxColors, type Pt as ScreenPt, type View } from '../scene/iso'
 
 /**
@@ -47,6 +48,9 @@ export const faces = (c: string): BoxColors => ({ top: lighten(c, 0.14), left: c
 export const WALL_H = 2.3
 export const LOW = 0.5
 export const MID = 0.9
+/** Åsene utenfor vinduene følger årstida, som hagen. */
+export const HILLS = { vinter: '#D9E4EA', var: '#A3C28F', sommer: '#8FB39A', host: '#C29A62' } as const
+
 /** Veggtykkelse. */
 export const T = 0.12
 
@@ -428,7 +432,7 @@ export function drawWindow(ctx: Ctx, L: Light, time: number, x0: number, top: nu
       ctx.ellipse(x0 + cx + 17, top + h * 0.22, 19, 8, 0, 0, Math.PI * 2)
       ctx.fill()
     }
-    ctx.fillStyle = blend(blend('#8FB39A', '#5E6F8F', L.warm), '#1A2848', L.night)
+    ctx.fillStyle = blend(blend(HILLS[currentSeason()], '#5E6F8F', L.warm), '#1A2848', L.night)
     ctx.beginPath()
     ctx.moveTo(x0, top + h)
     ctx.quadraticCurveTo(x0 + w * 0.28, top + h - 44, x0 + w * 0.55, top + h - 16)

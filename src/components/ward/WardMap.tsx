@@ -9,6 +9,7 @@ import type { RoomDesign } from '@/types'
 import type { BubbleKind } from './scene/careIcons'
 import { P } from './plan/planKit'
 import { bedRoomId, buildFloorPlan, roomAt, type FloorPlan, type PlanRoom } from './plan/floorPlan'
+import { buildGarden, currentSeason, GARDEN_D, gardenStep, lockSeason, OUTSIDE, type Garden, type GardenItem, type Season } from './plan/gardenPlan'
 import { PlanCrowd, type PlanLook, type PlanResidentInput } from './plan/planAgents'
 
 export interface WardMapProps {
@@ -40,6 +41,10 @@ export interface WardMapProps {
   followed: string | null
   onRoom: (room: PlanRoom) => void
   onStopFollow: () => void
+  /** Nivået på hagen, og om spilleren holder på med den nå. */
+  gardenLevel: number
+  gardenOpen: boolean
+  onGarden: () => void
   className?: string
 }
 
@@ -49,8 +54,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /** Zoomen som viser alt som er bygd, pluss neste par byggetomter. */
 function fitCamera(plan: FloorPlan, w: number, h: number): Camera {
   const shown = Math.min(plan.w, plan.builtW + (plan.builtW < plan.w ? 2.8 : 0))
-  // Merkelappene øverst og vaktlinja nederst ligger oppå kartet: hold bygget unna dem.
-  return fitPlan(plan, shown, w, h, Math.min(84, h * 0.24), Math.min(30, h * 0.08))
+  // Merkelappene øverst og knappene nederst ligger oppå kartet: hold bygget unna dem, så hagen får plassen foran.
+  return fitPlan(plan, shown, w, h, Math.min(84, h * 0.22), Math.min(80, h * 0.18))
 }
 
 /**
@@ -77,7 +82,7 @@ export function WardMap(props: WardMapProps) {
     const crowd = new PlanCrowd()
     const renderer = new PlanRenderer()
     // Til utprøving i konsollen: __vaktrommetMap.clock = 23 * 60 viser avdelingen kl. 23.
-    const dev: { crowd: PlanCrowd; clock: number | null; bubbles?: () => { room: number; x: number; y: number; care: boolean }[] } = { crowd, clock: null }
+    const dev: { crowd: PlanCrowd; clock: number | null; season: (s: Season | null) => void; bubbles?: () => { room: number; x: number; y: number; care: boolean }[] } = { crowd, clock: null, season: lockSeason }
     if (import.meta.env.DEV) Object.assign(window, { __vaktrommetMap: dev })
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -87,16 +92,22 @@ export function WardMap(props: WardMapProps) {
     let cam: Camera = { x: 0, y: 0, u: 10 }
     let fitted = ''
     let userMoved = false
+    /** Dit kameraet er på vei av seg selv, til hagen eller tilbake. */
+    let glide: Camera | null = null
+    let garden: Garden = buildGarden(latest.current.gardenLevel, planRef.current.builtW, planRef.current.h, currentSeason())
+    let gardenKey = ''
+    let gardenWas = false
+    let fresh: { item: GardenItem; at: number } | null = null
     const limits = () => {
       const fit = fitCamera(planRef.current, w, h)
-      return { min: fit.u * 0.8, max: Math.max(fit.u * 1.2, 110) }
+      return { min: fit.u * 0.62, max: Math.max(fit.u * 1.2, 110) }
     }
     const constrain = () => {
       const p = planRef.current
       const { min, max } = limits()
       cam.u = clamp(cam.u, min, max)
       cam.x = clamp(cam.x, -3, p.w + 3)
-      cam.y = clamp(cam.y, -3, p.h + 3)
+      cam.y = clamp(cam.y, -3, p.h + GARDEN_D)
     }
     const resize = () => {
       const rect = wrap.getBoundingClientRect()
@@ -115,13 +126,14 @@ export function WardMap(props: WardMapProps) {
     api.current = {
       zoom: (factor) => {
         userMoved = true
+        glide = null
         cam.u *= factor
         constrain()
       },
       fit: () => {
         userMoved = false
         latest.current.onStopFollow()
-        cam = fitCamera(planRef.current, w, h)
+        glide = fitCamera(planRef.current, w, h)
       },
     }
 
@@ -157,6 +169,7 @@ export function WardMap(props: WardMapProps) {
         moved += Math.abs(now.x - prev.x) + Math.abs(now.y - prev.y)
         if (moved > 6) {
           userMoved = true
+          glide = null
           if (latest.current.followed) latest.current.onStopFollow()
           panBy(cam, now.x - prev.x, now.y - prev.y)
           constrain()
@@ -166,6 +179,7 @@ export function WardMap(props: WardMapProps) {
         const dist = Math.hypot(a.x - b.x, a.y - b.y)
         if (pinch > 0 && dist > 0) {
           userMoved = true
+          glide = null
           zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, dist / pinch)
         }
         pinch = dist
@@ -204,6 +218,11 @@ export function WardMap(props: WardMapProps) {
       } else if (wy > plan.corridor.y && wy < plan.corridor.y + plan.corridor.h && wx > 0.3 && wx < plan.builtW - 0.3) {
         crowd.sendMe(plan, [wx, Math.max(plan.corridor.y + 0.3, Math.min(plan.corridor.y + plan.corridor.h - 0.3, wy))], null)
         sound.play('tap')
+      } else if (wy > plan.h && wy < plan.h + GARDEN_D && wx > -1.4 && wx < plan.w + 1.4) {
+        // Ut i hagen: figuren går dit, og hagen åpnes
+        crowd.sendMe(plan, [Math.max(0.2, wx), Math.max(plan.h + 1.2, wy)], OUTSIDE)
+        sound.play('tap')
+        p.onGarden()
       }
     }
     const cancel = (e: PointerEvent) => {
@@ -213,6 +232,7 @@ export function WardMap(props: WardMapProps) {
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       userMoved = true
+      glide = null
       const at = local(e)
       zoomAt(at.x, at.y, Math.exp(-e.deltaY * 0.0015))
     }
@@ -272,17 +292,49 @@ export function WardMap(props: WardMapProps) {
       const intoShift = ((shown % MIN_PER_SHIFT) + MIN_PER_SHIFT) % MIN_PER_SHIFT
       const shift = SHIFT_ORDER[Math.floor((((shown % MIN_PER_DAY) + MIN_PER_DAY) % MIN_PER_DAY) / MIN_PER_SHIFT)] ?? 'dag'
       const urgency = p.crew.length === 0 ? 1 : clamp(Math.max((0.85 - p.coverage) / 0.45, (p.avgStress - 35) / 40), 0, 1)
+      const season = currentSeason()
+      const nextKey = `${p.gardenLevel}|${plan.builtW}|${season}`
+      if (nextKey !== gardenKey) {
+        // Er det bygd noe nytt mens man ser på, skal det feires der det står.
+        if (gardenKey && p.gardenLevel === garden.level + 1) fresh = { item: { ...gardenStep(p.gardenLevel)[0], level: p.gardenLevel }, at: time }
+        gardenKey = nextKey
+        garden = buildGarden(p.gardenLevel, plan.builtW, plan.h, season)
+      }
+      if (fresh && time - fresh.at > 2) fresh = null
+      const next: GardenItem | null = p.gardenOpen ? { ...gardenStep(p.gardenLevel + 1)[0], level: p.gardenLevel + 1 } : null
+      if (p.gardenOpen !== gardenWas) {
+        gardenWas = p.gardenOpen
+        if (!p.gardenOpen && !p.followed) {
+          userMoved = false
+          glide = fitCamera(plan, w, h)
+        }
+      }
+      if (next && !fresh && !userMoved) {
+        // Kameraet følger det neste som kan bygges, med luft til linja nederst.
+        const u = clamp(fitCamera(plan, w, h).u * 1.75, 34, 74)
+        glide = { x: next.x + (next.w ?? 0) / 2, y: plan.h + Math.min(next.y, 3.6) - 0.6, u }
+        panBy(glide, 0, -h * 0.1)
+      }
+      if (glide) {
+        const k = 1 - Math.exp(-dt * 5)
+        cam.u += (glide.u - cam.u) * k
+        cam.x += (glide.x - cam.x) * k
+        cam.y += (glide.y - cam.y) * k
+        if (Math.abs(glide.u - cam.u) < 0.05 && Math.hypot(glide.x - cam.x, glide.y - cam.y) < 0.02) glide = null
+      }
+
       crowd.update(reduced ? dt * 0.6 : dt, plan, p.residents, p.crew, p.staffNames, {
         minuteOfDay: mod,
         day: Math.floor(shown / MIN_PER_DAY),
         night: dev.clock !== null ? mod >= 22 * 60 || mod < 6 * 60 : shift === 'natt',
         rapport: MIN_PER_SHIFT - intoShift <= RAPPORT_MINUTES || intoShift < RAPPORT_MINUTES,
         urgency,
-      }, p.look)
+      }, garden, p.look)
       if (crowd.rings > rings) sound.play('chime')
       rings = crowd.rings
 
       if (p.followed) {
+        glide = null
         const f = crowd.find(p.followed)
         if (f) {
           const k = 1 - Math.exp(-dt * 4)
@@ -304,6 +356,9 @@ export function WardMap(props: WardMapProps) {
         notes: p.notes,
         selected: p.selected,
         followed: p.followed,
+        garden,
+        fresh: fresh && { item: fresh.item, age: time - fresh.at },
+        next: fresh ? null : next,
       })
     }
     raf = requestAnimationFrame(frame)
@@ -336,9 +391,9 @@ export function WardMap(props: WardMapProps) {
         tabIndex={0}
         className="block h-full w-full cursor-grab touch-none outline-none active:cursor-grabbing"
         role="img"
-        aria-label="Avdelingen sett på skrå ovenfra. Dra for å flytte, knip eller rull for å zoome, og trykk på et rom for å åpne det."
+        aria-label="Avdelingen sett på skrå ovenfra. Dra for å flytte, knip eller rull for å zoome, og trykk på et rom for å åpne det. Hagen ligger foran huset."
       />
-      <div className="pointer-events-none absolute right-2.5 bottom-9 z-10 flex flex-col gap-1.5">
+      <div className={`pointer-events-none absolute right-2.5 ${props.gardenOpen ? 'hidden' : ''} bottom-9 z-10 flex flex-col gap-1.5`}>
         <button type="button" className={tool} aria-label="Zoom inn" onClick={() => api.current?.zoom(1.3)}>
           +
         </button>

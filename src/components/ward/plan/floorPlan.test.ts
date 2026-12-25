@@ -5,6 +5,7 @@ import { blockedTiles } from '@/furni/grid'
 import { TILE } from '@/furni/types'
 import type { AgentInput } from '../scene/agents'
 import { bedRoomId, buildFloorPlan, MAX_BEDS, roomAt, routeBetween, type PlanRoom } from './floorPlan'
+import { buildGarden } from './gardenPlan'
 import { mealAt, nextMeal, PlanCrowd, type PlanContext, type PlanResidentInput } from './planAgents'
 
 const overlap = (a: PlanRoom, b: PlanRoom) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6
@@ -92,9 +93,10 @@ describe('livet på kartet', () => {
     { id: 's1', profession: 'sykepleier', skin: 0, hair: 0, hairStyle: 0, accessory: 0, stress: 20, energy: 80 },
     { id: 's2', profession: 'assistent', skin: 1, hair: 1, hairStyle: 1, accessory: 0, stress: 20, energy: 80 },
   ]
+  const garden = buildGarden(0, buildFloorPlan('sykehjem', 8).builtW, 10.7, 'sommer')
   const ctx = (minuteOfDay: number, extra: Partial<PlanContext> = {}): PlanContext => ({ minuteOfDay, day: 0, night: false, rapport: false, urgency: 0, ...extra })
   const run = (crowd: PlanCrowd, seconds: number, c: PlanContext, plan = buildFloorPlan('sykehjem', 8)) => {
-    for (let t = 0; t < seconds; t += 0.1) crowd.update(0.1, plan, residents, crew, { s1: 'Ingrid', s2: 'Thea' }, c)
+    for (let t = 0; t < seconds; t += 0.1) crowd.update(0.1, plan, residents, crew, { s1: 'Ingrid', s2: 'Thea' }, c, garden)
   }
 
   it('kjenner måltidene', () => {
@@ -122,14 +124,38 @@ describe('livet på kartet', () => {
     run(crowd, 1, ctx(2 * 60, { night: true }), plan)
     run(crowd, 90, ctx(13 * 60 + 10), plan)
     const at = (id: number) => crowd.find(`b${id}`)!
-    for (let id = 1; id <= 7; id++) {
+    // De som er ute i hagen, spiser der ute.
+    const inside = [1, 2, 3, 4, 5, 6, 7].filter((id) => !at(id).goal.startsWith('ute-'))
+    expect(inside.length).toBeGreaterThanOrEqual(5)
+    for (const id of inside) {
       expect(at(id).room).toBe('spisestue')
       expect(at(id).pose).toBe('sitter')
     }
     expect(at(8).room).toBe(bedRoomId(8))
     // Ingen deler stol.
     const seats = new Set(crowd.figures.filter((f) => f.room === 'spisestue' && f.kind === 'beboer').map((f) => `${f.x},${f.y}`))
-    expect(seats.size).toBe(7)
+    expect(seats.size).toBe(inside.length)
+  })
+
+  it('lar noen sitte ute i en stelt hage om dagen, og får alle inn igjen til kvelden', () => {
+    const plan = buildFloorPlan('sykehjem', 8)
+    const big = buildGarden(60, plan.builtW, plan.h, 'sommer')
+    let everOut = 0
+    for (let day = 0; day < 6; day++) {
+      const crowd = new PlanCrowd()
+      const go = (seconds: number, minute: number) => {
+        for (let t = 0; t < seconds; t += 0.1) crowd.update(0.1, plan, residents, crew, {}, ctx(minute, { day }), big)
+      }
+      go(1, 11 * 60)
+      const out = crowd.figures.filter((f) => f.kind === 'beboer' && f.room === 'hage')
+      everOut += out.length
+      // Ingen deler plass, og den skrøpeligste blir inne.
+      expect(new Set(out.map((f) => `${f.x},${f.y}`)).size).toBe(out.length)
+      expect(out.some((f) => f.key === 'b8')).toBe(false)
+      go(110, 20 * 60)
+      expect(crowd.figures.filter((f) => f.kind === 'beboer' && f.room === 'hage')).toHaveLength(0)
+    }
+    expect(everOut).toBeGreaterThan(4)
   })
 
   it('setter pleierne rundt bordet i vaktrommet under rapporten', () => {
@@ -154,9 +180,9 @@ describe('livet på kartet', () => {
   it('fjerner figurer som ikke lenger er på avdelingen', () => {
     const plan = buildFloorPlan('sykehjem', 8)
     const crowd = new PlanCrowd()
-    crowd.update(0.1, plan, residents, crew, {}, ctx(10 * 60))
+    crowd.update(0.1, plan, residents, crew, {}, ctx(10 * 60), garden)
     expect(crowd.figures).toHaveLength(10)
-    crowd.update(0.1, plan, residents.slice(0, 5), crew.slice(0, 1), {}, ctx(10 * 60))
+    crowd.update(0.1, plan, residents.slice(0, 5), crew.slice(0, 1), {}, ctx(10 * 60), garden)
     expect(crowd.figures).toHaveLength(6)
   })
 })
