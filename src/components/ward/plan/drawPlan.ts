@@ -1,4 +1,4 @@
-import type { CareKind } from '@/types'
+import type { BubbleKind } from '../scene/careIcons'
 import { drawCat } from '../scene/cat'
 import { CARE_ICON } from '../scene/careIcons'
 import { drawFigure } from '../scene/character'
@@ -37,7 +37,7 @@ export interface PlanDrawState {
   /** Rom der en hovedperson har noe å fortelle. */
   hearts: ReadonlySet<string>
   /** Rom der noen gjerne vil ha en liten stund med deg. */
-  care: ReadonlyMap<string, CareKind>
+  care: ReadonlyMap<string, BubbleKind>
   /** Antall lapper på korktavla. */
   notes: number
   selected: string | null
@@ -578,10 +578,10 @@ export function bubbleAt(v: View, r: PlanRoom, time = 0): Pt {
   return P(v, r.x + r.w / 2, r.y + r.h / 2, 1.95 + Math.sin(time * 2.2 + r.x) * 0.07) as Pt
 }
 
-const carePaths = new Map<CareKind, { line: Path2D; fill: Path2D | null }>()
+const carePaths = new Map<BubbleKind, { line: Path2D; fill: Path2D | null }>()
 
 /** En rund boble med det beboeren har lyst på. */
-function drawCareBubble(ctx: Ctx, v: View, x: number, y: number, kind: CareKind): void {
+function drawCareBubble(ctx: Ctx, v: View, x: number, y: number, kind: BubbleKind): void {
   const icon = CARE_ICON[kind]
   let paths = carePaths.get(kind)
   if (!paths) carePaths.set(kind, (paths = { line: new Path2D(icon.d), fill: icon.fill ? new Path2D(icon.fill) : null }))

@@ -29,6 +29,8 @@ interface PartBase {
   tone?: number
   /** Flytter delen i tegnerekkefølgen: negativt er bak, positivt foran. */
   bias?: number
+  /** Delen sitter utenpå denne siden, og tegnes bare når siden vender mot betrakteren. */
+  on?: 'front' | 'back' | 'left' | 'right'
 }
 
 export interface BoxPart extends PartBase {
@@ -93,7 +95,7 @@ export interface LeafPart extends PartBase {
 
 export type Part = BoxPart | CylPart | FrustumPart | PrismPart | ExtrudePart | LeafPart
 
-export type FurniFamily = 'kommunal' | 'furu' | 'teak' | 'bestemor' | 'felles' | 'saer' | 'gave' | 'astrid'
+export type FurniFamily = 'kommunal' | 'furu' | 'teak' | 'bestemor' | 'felles' | 'saer' | 'gave' | 'hage' | 'sjo' | 'jul' | 'astrid' | 'halvard' | 'grete'
 export type FurniKind = 'seng' | 'stol' | 'nattbord' | 'lampe' | 'kommode' | 'plante' | 'teppe' | 'musikk' | 'pynt'
 
 export interface FurniDef {

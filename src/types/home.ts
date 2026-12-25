@@ -68,11 +68,16 @@ export interface CareState {
   counter: number
   /** Beboer-ID → hvor mange stunder dere har hatt. */
   bonds: Record<string, number>
+  /** Ønsket en vanlig beboer har for rommet sitt nå, og når det neste kan komme. */
+  wish: { residentId: number; id: string } | null
+  wishAt: number
+  /** Ønsker som er oppfylt. */
+  wishes: number
   /** Beboer-ID → pynt i håret, og spillminuttet den tas ut. */
   groomed: Record<string, { extra: string; until: number }>
 }
 
-export type StoryId = 'astrid'
+export type StoryId = 'astrid' | 'halvard' | 'grete'
 
 export interface StoryProgress {
   /** Kapitlet som venter eller er i gang (0-basert). */

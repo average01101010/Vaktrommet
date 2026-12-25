@@ -42,6 +42,8 @@ export interface RoomDrawState {
   style: FigureStyle
   /** Spilleren selv, når hun er på rommet. */
   me?: { figure: RoomResident; style: FigureStyle } | null
+  /** En av de andre hovedpersonene på besøk. */
+  guest?: { figure: RoomResident; style: FigureStyle } | null
   cat?: { figure: RoomResident; cat: Pick<CatState, 'coat' | 'collar'>; happy?: boolean } | null
   /** Hvem hjertene stiger fra, når det ikke er beboeren. */
   joyAt?: RoomResident
@@ -396,6 +398,7 @@ export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, s
   if (held && heldDef) emitFurni(sc, heldDef, held.x * TILE, held.y * TILE, held.rot, { alpha: 0.82 })
   if (r) addResident(sc, r, st.style, st.time, st.happy)
   if (st.me) addResident(sc, st.me.figure, st.me.style, st.time)
+  if (st.guest) addResident(sc, st.guest.figure, st.guest.style, st.time)
   if (st.cat) addCat(sc, st.cat.figure, st.cat.cat, st.time, st.cat.happy)
   // Eskene står innenfor døra til de er pakket ut
   const [bx, by] = st.bed % 2 === 1 ? [2 * TILE + 0.02, 4 * TILE - 0.3] : [2 * TILE, TILE * 0.4]

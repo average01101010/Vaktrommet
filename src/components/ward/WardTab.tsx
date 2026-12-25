@@ -30,13 +30,14 @@ import { WardMap } from './WardMap'
 import { RoomSheet } from './RoomSheet'
 import { RoomStudio } from './RoomStudio'
 import { StoryCard } from './StoryCard'
-import { careTaskIn, catWaiting } from '@/engine/care'
+import { careTaskIn, catWaiting, roomWishIn } from '@/engine/care'
 import type { CareTask } from '@/types'
 import { CareStudio } from '../home/CareStudio'
 import { CatCard, CatSheet } from '../home/CatSheet'
 import { GiftSheet } from '../home/GiftSheet'
 import { HomeDock } from '../home/HomeDock'
 import { MeStudio } from '../home/MeStudio'
+import type { BubbleKind } from './scene/careIcons'
 import { playerStyle } from './scene/playerStyle'
 import { bedRoomId } from './plan/floorPlan'
 import type { PlanRoom } from './plan/floorPlan'
@@ -82,8 +83,10 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   const [overlay, setOverlay] = useState<'meg' | 'gave' | 'katt' | null>(null)
   // Et trykk på et rom der noen vil ha en stund, går rett dit. Hovedpersonens hjerte går foran.
   const openRoom = (r: PlanRoom) => {
-    const task = r.bed && !heartRooms.includes(r.bed) ? careTaskIn(game, r.bed) : null
+    if (r.bed && heartRooms.includes(r.bed)) return setStudio(r.bed)
+    const task = r.bed ? careTaskIn(game, r.bed) : null
     if (task) setCare(task)
+    else if (r.bed && roomWishIn(game, r.bed)) setStudio(r.bed)
     else setRoom(r)
   }
   const openStatus = avvikCheckStatus(game.ward.openAvvik)
@@ -125,8 +128,15 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
     [game.stories, game.minute, game.home.rooms],
   )
   const careRooms = useMemo(
-    () => game.care.tasks.flatMap((t) => game.residents.filter((r) => r.id === t.residentId).map((r) => ({ room: r.room, kind: t.kind }))),
-    [game.care.tasks, game.residents],
+    () => {
+      const at = (id: number) => game.residents.find((r) => r.id === id)?.room
+      const out: { room: number; kind: BubbleKind }[] = []
+      const add = (room: number | undefined, kind: BubbleKind) => room && !out.some((o) => o.room === room) && out.push({ room, kind })
+      for (const t of game.care.tasks) add(at(t.residentId), t.kind)
+      if (game.care.wish) add(at(game.care.wish.residentId), 'rom')
+      return out
+    },
+    [game.care.tasks, game.care.wish, game.residents],
   )
   const visitingBed = studio ?? (care ? game.residents.find((r) => r.id === care.residentId)?.room : null) ?? null
   const look = useMemo(

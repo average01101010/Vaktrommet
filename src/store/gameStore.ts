@@ -92,6 +92,8 @@ interface GameStore {
   setUniform: (id: string) => boolean
   /** Fullfører en liten stund med en beboer. */
   finishCare: (taskId: number) => CareOutcome | null
+  /** Viser fram et rom en vanlig beboer hadde et ønske for. */
+  finishRoomWish: () => { hearts: number; thanks: string; giftReady: boolean } | null
   /** Pynter håret til en beboer som nettopp er gredd. */
   styleHair: (residentId: number, extra: string) => boolean
   openGift: () => Gift | null
@@ -357,6 +359,7 @@ export const useGame = create<GameStore>()(
           const r = run(care.finishCare(get().game, taskId), 'good')
           return r && { hearts: r.hearts, memory: r.memory, giftReady: r.giftReady }
         },
+        finishRoomWish: () => run(care.finishRoomWish(get().game), 'good'),
         styleHair: (id, extra) => run(care.styleHair(get().game, id, extra), 'tap') !== null,
         openGift: () => run(care.openGift(get().game), 'fanfare')?.gift ?? null,
         adoptCat: (name, coat) => run(care.adoptCat(get().game, name, coat), 'fanfare') !== null,

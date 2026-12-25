@@ -124,7 +124,7 @@ export function residentStyleFor(r: PlanResidentInput, ward: WardTypeId): Figure
 }
 
 function aidFor(r: PlanResidentInput, ward: WardTypeId): Aid | null {
-  if (r.story) return 'rullator'
+  if (r.story) return r.story === 'grete' ? null : 'rullator'
   if (ward === 'bofellesskap') return null
   const roll = hash(r.id, 9)
   if (r.profile === 'rehab') return roll < 0.7 ? 'rullator' : 'prekestol'

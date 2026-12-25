@@ -9,6 +9,9 @@ import { TILE, type V2 } from '@/furni/types'
  * senga og stolen er, og hvordan man går mellom møblene. Regnes ut på nytt
  * når spilleren flytter noe.
  */
+/** Tingene hovedpersonene selv har med seg. */
+const OWN = /^(astrid|halvard|grete)\./
+
 export interface RoomGuide {
   bed: { at: V2; z: number; head: V2 } | null
   chair: { at: V2; z: number } | null
@@ -30,7 +33,7 @@ export function roomGuide(bed: number, design: RoomDesign, ox: number, oy: numbe
   // Det som kan nås, går foran; ellers brukes møbelet likevel, så beboeren ikke blir borte.
   const best = (kind: 'sit' | 'lie') => {
     const all = design.placements.filter((p) => FURNI[p.id]?.[kind])
-    return [...all].sort((a, b) => Number(Boolean(access(b.uid))) - Number(Boolean(access(a.uid))) || Number(b.id.startsWith('astrid.')) - Number(a.id.startsWith('astrid.')))[0]
+    return [...all].sort((a, b) => Number(Boolean(access(b.uid))) - Number(Boolean(access(a.uid))) || Number(OWN.test(b.id)) - Number(OWN.test(a.id)))[0]
   }
 
   const bedP = best('lie')

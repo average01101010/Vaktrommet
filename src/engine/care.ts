@@ -1,13 +1,15 @@
 import { CARE, CARE_ORDER, MEMORIES } from '@/data/care'
 import { CAT_COATS, COLLAR_BY_ID, WARDROBE_KEYS, wardrobeItem, wardrobeKey } from '@/data/wardrobe'
 import { RESIDENT_FEMALE_NAMES } from '@/data/residents'
+import { ROOM_WISHES, ROOM_WISH_BY_ID, type RoomWish } from '@/data/roomWishes'
 import { CATALOG, FURNI } from '@/furni/catalog'
+import { roomShapeFor } from '@/furni/grid'
 import { priceOf, surfacePrice } from '@/furni/prices'
 import { ROOM_FLOORS, WALLS } from '@/furni/surfaces'
 import type { CareKind, CareState, CareTask, CatState, GameState, Resident, Reward } from '@/types'
 import { applyReward, type ActionResult } from './actions'
 import { pick, seedFrom, type RngHolder } from './rng'
-import { storyPhase } from './rooms'
+import { storyPhase, wishMet } from './rooms'
 import { cloneState } from './simulation'
 import { cleanName, ownsWardrobe } from './wardrobe'
 
@@ -30,7 +32,7 @@ const CARE_NEXT = 45
 const CARE_TRIVSEL = 0.4
 export const CARE_HEARTS = 2
 
-export const defaultCare = (): CareState => ({ hearts: 0, gifts: 0, tasks: [], nextAt: 0, counter: 0, bonds: {}, groomed: {} })
+export const defaultCare = (): CareState => ({ hearts: 0, gifts: 0, tasks: [], nextAt: 0, counter: 0, bonds: {}, wish: null, wishAt: 0, wishes: 0, groomed: {} })
 
 const rngFor = (state: Pick<GameState, 'createdAt'>, salt: number): RngHolder => {
   const h = { rng: seedFrom(state.createdAt + salt * 7919) }
@@ -55,6 +57,7 @@ export function stepCare(d: GameState): void {
   const c = d.care
   if (c.tasks.some((t) => !d.residents.some((r) => r.id === t.residentId))) c.tasks = c.tasks.filter((t) => d.residents.some((r) => r.id === t.residentId))
   for (const [id, g] of Object.entries(c.groomed)) if (g.until <= d.minute) delete c.groomed[id]
+  stepWish(d)
   if (c.tasks.length >= CARE_MAX) {
     c.nextAt = d.minute + CARE_GAP
     return
@@ -62,6 +65,61 @@ export function stepCare(d: GameState): void {
   if (d.minute < c.nextAt) return
   c.nextAt = d.minute + CARE_GAP
   spawn(d)
+}
+
+// ---------------------------------------------------------------------------
+// Romønsker: de andre beboerne vil også ha det fint
+// ---------------------------------------------------------------------------
+
+export const WISH_HEARTS = 5
+/** Spillminutter fra et ønske er oppfylt til noen andre kommer på noe. */
+const WISH_GAP = DAY
+
+const metIn = (d: Pick<GameState, 'home'>, r: Resident, id: string): boolean => {
+  const room = d.home.rooms[r.room]
+  return !room || wishMet(ROOM_WISH_BY_ID[id].wish, roomShapeFor(r.room), room.placements)
+}
+
+function stepWish(d: GameState): void {
+  const c = d.care
+  if (c.wish && !d.residents.some((r) => r.id === c.wish!.residentId)) c.wish = null
+  // De andre begynner å ønske seg ting når de har sett hvordan det gikk med Astrid.
+  if (c.wish || d.minute < c.wishAt || d.stories.astrid.chapter < 2) return
+  const h = rngFor(d, 90_000 + c.wishes * 13 + Math.floor(c.wishAt / HOUR))
+  const people = d.residents.filter((r) => !r.story && d.home.rooms[r.room])
+  if (people.length === 0) return
+  const r = pick(h, people)
+  const open = ROOM_WISHES.filter((w) => !metIn(d, r, w.id))
+  if (open.length > 0) c.wish = { residentId: r.id, id: pick(h, open).id }
+  else c.wishAt = d.minute + HOUR
+}
+
+/** Ønsket til den som bor på rommet, om det er ett. */
+export function roomWishIn(state: Pick<GameState, 'care' | 'residents'>, room: number): RoomWish | null {
+  const w = state.care.wish
+  return w && state.residents.some((r) => r.id === w.residentId && r.room === room) ? (ROOM_WISH_BY_ID[w.id] ?? null) : null
+}
+
+export function roomWishMet(state: Pick<GameState, 'care' | 'residents' | 'home'>): boolean {
+  const w = state.care.wish
+  const r = w && state.residents.find((x) => x.id === w.residentId)
+  return Boolean(w && r) && metIn(state, r!, w!.id)
+}
+
+/** Viser fram rommet: ønsket er oppfylt. */
+export function finishRoomWish(state: GameState): ActionResult<{ hearts: number; thanks: string; giftReady: boolean }> {
+  const w = state.care.wish
+  if (!w) return fail('Ingen har bedt om noe akkurat nå.')
+  if (!roomWishMet(state)) return fail('Rommet er ikke helt slik ønsket var.')
+  const d = cloneState(state)
+  const before = giftsWaiting(state)
+  d.care.hearts += WISH_HEARTS
+  d.care.wishes++
+  d.care.bonds[w.residentId] = (d.care.bonds[w.residentId] ?? 0) + 2
+  d.care.wish = null
+  d.care.wishAt = d.minute + WISH_GAP
+  applyReward(d, { budgetHours: 1.5 })
+  return { ok: true, state: d, hearts: WISH_HEARTS, thanks: ROOM_WISH_BY_ID[w.id].thanks, giftReady: giftsWaiting(d) > before }
 }
 
 function spawn(d: GameState): void {
@@ -262,6 +320,10 @@ export function repairCare(raw: unknown): CareState {
   c.gifts = Math.min(count(r.gifts), giftsEarned(c.hearts))
   c.counter = count(r.counter)
   c.nextAt = count(r.nextAt)
+  c.wishAt = count(r.wishAt)
+  c.wishes = count(r.wishes)
+  const w = r.wish as CareState['wish'] | undefined
+  if (w && typeof w.residentId === 'number' && w.id in ROOM_WISH_BY_ID) c.wish = { residentId: w.residentId, id: w.id }
   if (Array.isArray(r.tasks)) c.tasks = (r.tasks as CareTask[]).filter((t) => t && typeof t.id === 'number' && typeof t.residentId === 'number' && t.kind in CARE).slice(0, CARE_MAX)
   if (typeof r.bonds === 'object' && r.bonds !== null) for (const [id, n] of Object.entries(r.bonds)) c.bonds[id] = count(n)
   if (typeof r.groomed === 'object' && r.groomed !== null)

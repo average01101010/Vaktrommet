@@ -46,6 +46,8 @@ const SIDES: [keyof BoxPart & ('front' | 'back' | 'left' | 'right'), V2][] = [
  * Det som ligger høyere tegnes senere. Slik havner puta oppå setet og dyna
  * oppå madrassen uansett hvilken vei møbelet er snudd.
  */
+const NORMAL: Record<'front' | 'back' | 'left' | 'right', [number, number]> = { front: [0, 1], back: [0, -1], left: [-1, 0], right: [1, 0] }
+
 export const LIFT = 0.4
 
 export interface EmitOptions {
@@ -61,6 +63,10 @@ export function emitFurni(sc: Scene, def: FurniDef, ox: number, oy: number, rot:
   const deco = (spec: DecoSpec) => decoFor(spec, pal)
 
   for (const part of def.parts) {
+    if (part.on) {
+      const [nx, ny] = dir(...NORMAL[part.on])
+      if (nx !== 1 && ny !== 1) continue
+    }
     const color = resolveColor(part.color, pal, part.tone)
     const c = faces(color)
     switch (part.t) {

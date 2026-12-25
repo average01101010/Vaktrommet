@@ -258,6 +258,133 @@ const MAKERS: Record<string, Maker> = {
     }
     c.stroke()
   },
+  /** Lapper i ulike farger og mønstre, sydd sammen. */
+  patches: (p) => (c, w, h) => {
+    const n = num(p.n, 4)
+    const m = Math.max(1, Math.round((n * h) / w))
+    const colors = ['#C2566A', '#F2C879', '#7FA99B', '#F6EEDF', '#6F8FB0', '#D98B5F', '#A87B9E']
+    const cw = w / n
+    const ch = h / m
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < m; j++) {
+        const k = (i * 3 + j * 5 + ((i * j) % 3)) % colors.length
+        c.fillStyle = colors[k]
+        c.fillRect(i * cw, j * ch, cw, ch)
+        c.fillStyle = 'rgba(255,255,255,0.55)'
+        if (k % 3 === 0) for (const [x, y] of [[0.3, 0.3], [0.7, 0.3], [0.5, 0.6], [0.2, 0.75], [0.8, 0.75]]) c.fillRect((i + x) * cw - 1.5, (j + y) * ch - 1.5, 3, 3)
+        else if (k % 3 === 1) c.fillRect((i + 0.42) * cw, j * ch, cw * 0.16, ch)
+      }
+    c.strokeStyle = 'rgba(255,253,248,0.8)'
+    c.lineWidth = 1.6
+    c.setLineDash([4, 3])
+    c.beginPath()
+    for (let i = 1; i < n; i++) (c.moveTo(i * cw, 0), c.lineTo(i * cw, h))
+    for (let j = 1; j < m; j++) (c.moveTo(0, j * ch), c.lineTo(w, j * ch))
+    c.stroke()
+    c.setLineDash([])
+  },
+  /** Bokrygger i hyller. */
+  books: (p, col) => (c, w, h) => {
+    const rows = num(p.rows, 3)
+    const colors = ['#B4432F', '#2F6A80', '#D2A531', '#3F8A63', '#7A3F5E', '#F1E3C4', '#4A5A78', '#C9785A']
+    const rh = h / rows
+    for (let r = 0; r < rows; r++) {
+      c.fillStyle = col(p.color, 'rgba(40,24,12,0.55)')
+      c.fillRect(3, r * rh + 3, w - 6, rh - 6)
+      let x = 5
+      let i = r * 5 + 1
+      while (x < w - 9) {
+        const bw = 5 + ((i * 7) % 5)
+        const bh = (rh - 9) * (0.72 + ((i * 11) % 5) * 0.065)
+        if (i % 7 !== 0) {
+          c.fillStyle = colors[(i * 3) % colors.length]
+          c.fillRect(x, (r + 1) * rh - 4 - bh, bw - 0.8, bh)
+          c.fillStyle = 'rgba(255,255,255,0.4)'
+          c.fillRect(x + 1, (r + 1) * rh - 4 - bh * 0.8, bw - 2.8, 1.6)
+        }
+        x += bw
+        i++
+      }
+    }
+  },
+  /** Flettet kurv eller rotting. */
+  weave: (p, col) => (c, w, h) => {
+    const s = num(p.size, 9)
+    c.strokeStyle = col(p.color, 'rgba(90,56,22,0.32)')
+    c.lineWidth = 1.7
+    c.beginPath()
+    for (let y = 0, r = 0; y < h; y += s, r++)
+      for (let x = r % 2 ? -s : 0; x < w; x += s * 2) {
+        c.moveTo(x, y + s * 0.2)
+        c.quadraticCurveTo(x + s, y + s * 0.95, x + s * 2, y + s * 0.2)
+      }
+    c.stroke()
+  },
+  /** Glassruter i en ramme. */
+  panes: (p, col) => (c, w, h) => {
+    const nx = num(p.n, 2)
+    const ny = num(p.rows, 2)
+    c.fillStyle = 'rgba(196,226,232,0.75)'
+    c.fillRect(4, 4, w - 8, h - 8)
+    c.fillStyle = 'rgba(255,255,255,0.45)'
+    c.beginPath()
+    c.moveTo(w * 0.15, h - 5)
+    c.lineTo(w * 0.5, 5)
+    c.lineTo(w * 0.68, 5)
+    c.lineTo(w * 0.33, h - 5)
+    c.fill()
+    c.strokeStyle = col(p.color, '#F6F1E6')
+    c.lineWidth = 3
+    c.beginPath()
+    for (let i = 1; i < nx; i++) (c.moveTo((w * i) / nx, 2), c.lineTo((w * i) / nx, h - 2))
+    for (let j = 1; j < ny; j++) (c.moveTo(2, (h * j) / ny), c.lineTo(w - 2, (h * j) / ny))
+    c.stroke()
+  },
+  /** Familiebilder i rammer. */
+  photos: (p, col) => (c, w, h) => {
+    const rows = num(p.rows, 3)
+    const rh = h / rows
+    const tints = ['#D9C6A5', '#C8B090', '#E0CDAE', '#BFA888']
+    for (let r = 0; r < rows; r++) {
+      const wide = r % 2 === 0
+      const pw = w * (wide ? 0.66 : 0.46)
+      const ph = rh * 0.68
+      const x = (w - pw) / 2 + (r % 2 ? w * 0.08 : 0)
+      const y = r * rh + rh * 0.16
+      c.fillStyle = col(p.color, '#C9A24A')
+      c.fillRect(x - 2.5, y - 2.5, pw + 5, ph + 5)
+      c.fillStyle = tints[(r + num(p.seed, 0)) % tints.length]
+      c.fillRect(x, y, pw, ph)
+      c.fillStyle = 'rgba(70,48,28,0.7)'
+      const n = wide ? 2 : 1
+      for (let i = 0; i < n; i++) {
+        const px = x + (pw * (i + 1)) / (n + 1)
+        c.beginPath()
+        c.arc(px, y + ph * 0.4, ph * 0.14, 0, Math.PI * 2)
+        c.fill()
+        c.fillRect(px - ph * 0.17, y + ph * 0.55, ph * 0.34, ph * 0.45)
+      }
+    }
+  },
+  /** Et stort snøfnugg midt på flaten. */
+  snow: (p, col) => (c, w, h) => {
+    const r = Math.min(w, h) * num(p.size, 0.36)
+    c.strokeStyle = col(p.color, '#FFFDF8')
+    c.lineWidth = Math.max(2, r * 0.09)
+    c.lineCap = 'round'
+    c.beginPath()
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2
+      const [cx, cy] = [w / 2, h / 2]
+      c.moveTo(cx, cy)
+      c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r)
+      for (const s of [-0.5, 0.5]) {
+        c.moveTo(cx + Math.cos(a) * r * 0.6, cy + Math.sin(a) * r * 0.6)
+        c.lineTo(cx + Math.cos(a + s * 0.6) * r * 0.92, cy + Math.sin(a + s * 0.6) * r * 0.92)
+      }
+    }
+    c.stroke()
+  },
 }
 
 export const DECO_NAMES: ReadonlySet<string> = new Set(Object.keys(MAKERS))

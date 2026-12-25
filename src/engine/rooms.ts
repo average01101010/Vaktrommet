@@ -1,4 +1,4 @@
-import { STORIES, STORY_ORDER, type FurniMatch, type Wish } from '@/data/stories'
+import { STORIES, STORY_ORDER, type After, type FurniMatch, type Wish } from '@/data/stories'
 import { FURNI } from '@/furni/catalog'
 import { standardDesign, type RoomDesign } from '@/furni/designs'
 import { blockedTiles, isDoorway, isFloor, roomShapeFor, sanitize, tilesOf, type RoomShape } from '@/furni/grid'
@@ -10,7 +10,19 @@ import type { GameState, HomeState, StoryId, StoryProgress } from '@/types'
 
 export const defaultHome = (): HomeState => ({ rooms: {}, storage: {}, surfaces: [...FREE_SURFACES], me: null, uniform: 'standard', wardrobe: [], cat: null })
 
-export const defaultStories = (): Record<StoryId, StoryProgress> => ({ astrid: { chapter: 0, started: false, readyAt: 0, done: [] } })
+const unread = (): StoryProgress => ({ chapter: 0, started: false, readyAt: 0, done: [] })
+export const defaultStories = (): Record<StoryId, StoryProgress> => ({ astrid: unread(), halvard: unread(), grete: unread() })
+
+const reached = (state: Pick<GameState, 'stories'>, after: After | undefined): boolean => !after || state.stories[after.story].chapter >= after.chapters
+
+/** Har hovedpersonen flyttet inn? */
+export const storyUnlocked = (state: Pick<GameState, 'stories'>, id: StoryId): boolean => reached(state, STORIES[id].after)
+
+/** Historien kapitlet venter på, når det er en annen som må komme lenger først. */
+export function waitsFor(state: Pick<GameState, 'stories'>, id: StoryId): StoryId | null {
+  const after = STORIES[id].chapters[state.stories[id].chapter]?.after
+  return after && !reached(state, after) ? after.story : null
+}
 
 /** Langt nok fram til at en som bor fast, aldri skrives ut. */
 export const LIVES_HERE = 1e12
@@ -20,16 +32,23 @@ export function syncRooms(d: Pick<GameState, 'home'>, beds: number): void {
   for (let bed = 1; bed <= beds; bed++) d.home.rooms[bed] ??= standardDesign(bed)
 }
 
-/** Flytter hovedpersonene inn på rommene sine. Muterer utkastet. */
+/**
+ * Flytter hovedpersonene inn på rommene sine når det er deres tur. Den som
+ * bodde der, får et ledig rom, eller reiser hjem. Muterer utkastet.
+ */
 export function settleStoryResidents(d: GameState): void {
   for (const id of STORY_ORDER) {
     const def = STORIES[id]
-    if (d.residents.some((r) => r.story === id)) continue
+    if (!storyUnlocked(d, id) || d.residents.some((r) => r.story === id)) continue
     const before = d.residents.find((r) => r.room === def.room)
     // Navnet er opptatt av hovedpersonen; en annen med samme navn bytter med den som gir plass.
     const other = d.residents.find((r) => r.name === def.name && r !== before)
     if (other && before) other.name = before.name
-    d.residents = d.residents.filter((r) => r !== before)
+    if (before) {
+      const vacant = Object.keys(d.home.rooms).map(Number).find((bed) => !d.residents.some((r) => r.room === bed) && !STORY_ORDER.some((s) => STORIES[s].room === bed))
+      if (vacant) before.room = vacant
+      else d.residents = d.residents.filter((r) => r !== before)
+    }
     d.ward.residentCounter++
     d.residents.push({
       id: d.ward.residentCounter,
@@ -75,7 +94,7 @@ export function repairHome(home: HomeState): void {
 
 const matches = (p: Placement, m: FurniMatch): boolean => {
   const def = FURNI[p.id]
-  return Boolean(def) && (m.id === undefined || p.id === m.id) && (m.kind === undefined || def.kind === m.kind)
+  return Boolean(def) && (m.id === undefined || p.id === m.id) && (m.kind === undefined || def.kind === m.kind) && (m.family === undefined || def.family === m.family)
 }
 
 const gap = (a: V2[], b: V2[]): number => {
@@ -95,6 +114,10 @@ export function wishMet(wish: Wish, shape: RoomShape, placements: Placement[]): 
       return items.some((p) => gap(tiles(p), shape.window ?? []) <= 1)
     case 'inntil':
       return items.some((p) => placements.some((q) => q.uid !== p.uid && matches(q, wish.by) && gap(tiles(p), tiles(q)) === 1))
+    case 'langvegg':
+      return items.some((p) => tiles(p).every(([x]) => x === wish.col))
+    case 'antall':
+      return items.length >= wish.n
     case 'gulvplass': {
       const blocked = blockedTiles(placements, FURNI)
       const free = (x: number, y: number) => isFloor(shape, x, y) && !isDoorway(shape, x, y) && !blocked.has(`${x},${y}`)
@@ -116,6 +139,7 @@ export function storyPhase(state: Pick<GameState, 'stories' | 'minute'>, id: Sto
   const p = state.stories[id]
   if (p.chapter >= STORIES[id].chapters.length) return 'ferdig'
   if (p.started) return 'onske'
+  if (!storyUnlocked(state, id) || waitsFor(state, id)) return 'venter'
   return state.minute < p.readyAt ? 'venter' : 'ny'
 }
 

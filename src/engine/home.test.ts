@@ -3,7 +3,7 @@ import { STORIES, STORY_ORDER } from '@/data/stories'
 import { FURNI } from '@/furni/catalog'
 import { countFurni, standardDesign, type RoomDesign } from '@/furni/designs'
 import { canPlace, checkRoom, ROOM_NORTH, roomShapeFor, sanitize } from '@/furni/grid'
-import { priceOf, surfacePrice } from '@/furni/prices'
+import { NOT_FOR_SALE, priceOf, surfacePrice } from '@/furni/prices'
 import { FREE_SURFACES, ROOM_FLOORS, WALLS } from '@/furni/surfaces'
 import type { Placement, Rot } from '@/furni/types'
 import type { GameState } from '@/types'
@@ -94,7 +94,7 @@ describe('eierskap', () => {
   })
 
   it('har pris på alt som ikke er gratis eller en gave', () => {
-    for (const id of Object.keys(FURNI)) if (!id.startsWith('astrid.')) expect(priceOf(id), id).not.toBeNull()
+    for (const def of Object.values(FURNI)) expect(priceOf(def.id) === null, def.id).toBe(NOT_FOR_SALE.has(def.family))
     for (const f of [...WALLS, ...ROOM_FLOORS]) if (!FREE_SURFACES.includes(f.id)) expect(surfacePrice(f.id), f.id).not.toBeNull()
   })
 

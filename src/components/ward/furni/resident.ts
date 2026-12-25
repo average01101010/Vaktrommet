@@ -1,5 +1,5 @@
 import { liePoint, sitPoint } from '@/furni/geometry'
-import { accessTiles, blockedTiles, findPath, reachable, type Defs, type RoomShape } from '@/furni/grid'
+import { accessTiles, blockedTiles, findPath, isDoorway, reachable, tilesOf, type Defs, type RoomShape } from '@/furni/grid'
 import { TILE, type Placement, type V2, type V3 } from '@/furni/types'
 
 /**
@@ -89,6 +89,51 @@ export class RoomResident {
       }
     this.standUp()
     this.flip = at[0] - at[1] > this.x - this.y ? 1 : -1
+  }
+
+  /**
+   * En rute der figuren synes godt: ikke oppå noen andre på skjermen, og ikke
+   * bak et høyt møbel. `others` er punktene de andre er på eller på vei til.
+   */
+  clearSpot(others: V2[], placements: Placement[], defs: Defs): V2 | null {
+    const open = reachable(this.room, blockedTiles(placements, defs), this.tile)
+    let best: V2 | null = null
+    let bestCost = Infinity
+    for (const k of open) {
+      const t = k.split(',').map(Number) as V2
+      const [cx, cy] = center(t)
+      // På skjermen er x−y bortover og x+y nærmere betrakteren.
+      const [side, near] = [cx - cy, cx + cy]
+      let cost = isDoorway(this.room, t[0], t[1]) ? 0.4 : 0
+      others.forEach(([ox, oy], i) => {
+        const apart = Math.abs(side - (ox - oy))
+        if (apart < 0.9) cost += (0.9 - apart) * (Math.abs(near - ox - oy) < 1.8 ? 5 : 1)
+        if (i === 0) cost += Math.abs(Math.hypot(cx - ox, cy - oy) - 1.3) * 0.7
+      })
+      for (const p of placements) {
+        const def = defs[p.id]
+        if (!def || def.height < 0.5) continue
+        for (const [px, py] of tilesOf(def, p.x, p.y, p.rot)) {
+          const [bx, by] = center([px, py])
+          const ahead = bx + by - near
+          if (ahead > 0.2 && ahead < 0.5 + def.height && Math.abs(bx - by - side) < 0.6) cost += 0.9
+        }
+      }
+      if (cost < bestCost) {
+        bestCost = cost
+        best = t
+      }
+    }
+    return best
+  }
+
+  /** Stedet figuren er på vei til, eller står på nå. */
+  goal(placements: Placement[], defs: Defs): V2 {
+    const p = placements.find((q) => q.uid === this.target)
+    const seat = p && defs[p.id] ? (sitPoint(defs[p.id], p.x * TILE, p.y * TILE, p.rot) ?? liePoint(defs[p.id], p.x * TILE, p.y * TILE, p.rot)?.at) : null
+    if (seat) return [seat[0], seat[1]]
+    const end = this.path[this.path.length - 1]
+    return end ? center(end) : [this.x, this.y]
   }
 
   /** Sett deg på kanten i stedet for å legge deg, neste gang du er framme ved en seng. */

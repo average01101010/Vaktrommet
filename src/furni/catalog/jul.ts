@@ -1,0 +1,162 @@
+import type { FurniDef, Part, V2 } from '../types'
+import { arch, mm, oval, squareLegs, strap, turnedFeet } from './helpers'
+
+/** Jul: varmt lys, grønt og rødt. Kan kjøpes hele året, for noen vil ha det slik i juli. */
+const PAL = { red: '#B4372F', green: '#2F6B4C', gold: '#E0B04A', white: '#FBF6EC', wood: '#8A5630' }
+const BAUBLES = ['#C2453B', '#E0B04A', '#D98BA0', '#6F9FB0']
+
+export const JUL: FurniDef[] = [
+  {
+    id: 'jul.tre',
+    name: 'Juletre med lys',
+    family: 'jul',
+    kind: 'pynt',
+    size: [1, 1],
+    height: 1.96,
+    palette: PAL,
+    light: { at: [0.35, 0.4, 0.95], r: 1.7, power: 0.75 },
+    parts: [
+      { t: 'cyl', at: [0.35, 0.35, 0], r: 0.17, r2: 0.2, h: 0.2, color: '$red' },
+      { t: 'cyl', at: [0.35, 0.35, 0.2], r: 0.04, h: 0.16, color: '$wood', bias: 0.01 },
+      ...([[0.35, 0.18, 0.3, 0.46], [0.31, 0.14, 0.62, 0.42], [0.26, 0.1, 0.92, 0.38], [0.2, 0.05, 1.2, 0.34], [0.13, 0.01, 1.46, 0.32]] as number[][]).map(([r, r2, z, h], i): Part => ({ t: 'cyl', at: [0.35, 0.35, z], r, r2, h, color: '$green', tone: i * 0.05 - 0.06, bias: 0.02 + i * 0.01 })),
+      ...([[0.5, 0.35], [1.6, 0.4], [2.6, 0.36], [0.2, 0.68], [1.2, 0.7], [2.2, 0.68], [0.7, 0.98], [1.7, 1.0], [0.4, 1.26], [1.4, 1.28], [0.9, 1.5]] as V2[]).map(([a, z], i): Part => {
+        const r = 0.34 - (z - 0.35) * 0.21
+        return { t: 'leaf', at: [mm(0.35 + Math.cos(a) * r), mm(0.35 + Math.sin(a) * r), z], r: 0.036, color: BAUBLES[i % 4], bias: 0.4 }
+      }),
+      { t: 'extrude', axis: 'y', at: 0.35, len: 0.02, profile: Array.from({ length: 10 }, (_, i): V2 => [mm(0.35 + Math.sin((i / 10) * Math.PI * 2) * (i % 2 ? 0.045 : 0.1)), mm(1.84 + Math.cos((i / 10) * Math.PI * 2) * (i % 2 ? 0.045 : 0.1))]), color: '$gold', bias: 0.5 },
+    ],
+  },
+  {
+    id: 'jul.peis',
+    name: 'Peis med strømper',
+    family: 'jul',
+    kind: 'pynt',
+    size: [2, 1],
+    height: 1.4,
+    palette: PAL,
+    light: { at: [0.7, 0.6, 0.35], r: 1.8, power: 0.85 },
+    parts: [
+      { t: 'box', at: [0.02, 0.06, 0], size: [1.36, 0.58, 0.06], color: '#8B8F8C' },
+      { t: 'box', at: [0.08, 0.06, 0.06], size: [1.24, 0.38, 0.98], color: '#B5654A', front: { k: 'tilework', size: 13 }, right: { k: 'tilework', size: 13 }, left: { k: 'tilework', size: 13 }, back: { k: 'tilework', size: 13 } },
+      { t: 'box', at: [0.34, 0.44, 0.06], size: [0.72, 0.012, 0.56], color: '#2A211D', bias: 0.2, front: { k: 'fire' }, on: 'front' },
+      { t: 'cyl', at: [0.5, 0.52, 0.06], r: 0.04, h: 0.06, lean: [0.02, 0], color: '$wood', bias: 0.3 },
+      { t: 'box', at: [0.46, 0.5, 0.06], size: [0.48, 0.07, 0.07], color: '$wood', bias: 0.31 },
+      { t: 'box', at: [0.0, 0.02, 1.04], size: [1.4, 0.48, 0.08], color: '$white', bias: 0.1 },
+      // Granbar, lys og fire strømper
+      ...Array.from({ length: 9 }, (_, i): Part => ({ t: 'leaf', at: [0.12 + i * 0.145, 0.42, 1.14 + (i % 2) * 0.02], r: 0.065, color: i % 2 ? '#3F7F5C' : '$green', bias: 0.35 })),
+      ...[0.26, 0.55, 0.85, 1.14].map((x, i): Part => ({ t: 'extrude', axis: 'y', at: 0.5, len: 0.03, profile: [[x - 0.045, 1.02], [x + 0.045, 1.02], [x + 0.045, 0.84], [x + 0.1, 0.78], [x + 0.08, 0.73], [x - 0.045, 0.75]], color: ['$red', '$green', '$gold', '$red'][i], bias: 0.45 })),
+      ...[0.26, 0.55, 0.85, 1.14].map((x): Part => ({ t: 'box', at: [x - 0.055, 0.5, 0.97], size: [0.11, 0.035, 0.06], color: '$white', bias: 0.48 })),
+      ...[0.2, 0.7, 1.2].flatMap((x): Part[] => [
+        { t: 'cyl', at: [x, 0.2, 1.12], r: 0.03, h: 0.18, color: '$white', bias: 0.3 },
+        { t: 'cyl', at: [x, 0.2, 1.3], r: 0.014, r2: 0.002, h: 0.06, color: '#F2A93B', bias: 0.32 },
+      ]),
+    ],
+  },
+  {
+    id: 'jul.stol',
+    name: 'Nissens lenestol',
+    family: 'jul',
+    kind: 'stol',
+    size: [1, 1],
+    height: 1.42,
+    palette: PAL,
+    sit: { at: [0.35, 0.44], z: 0.45 },
+    parts: [
+      ...turnedFeet(0.12, 0.16, 0.58, 0.58, 0.12, '$gold', 0.04),
+      { t: 'extrude', axis: 'y', at: 0.06, len: 0.13, profile: [[0.06, 0.2], [0.04, 0.9], ...arch(0.06, 0.64, 0.98, 1.34, 8), [0.66, 0.9], [0.64, 0.2]], color: '$gold', tone: -0.05 },
+      { t: 'extrude', axis: 'y', at: 0.19, len: 0.03, profile: [[0.12, 0.3], [0.11, 0.9], ...arch(0.13, 0.57, 0.96, 1.24, 8), [0.59, 0.9], [0.58, 0.3]], color: '$red', bias: 0.02 },
+      ...([[0.25, 0.7], [0.45, 0.7], [0.35, 0.85], [0.25, 1.0], [0.45, 1.0]] as V2[]).map(([x, z]): Part => ({ t: 'box', at: [x - 0.012, 0.222, z], size: [0.024, 0.008, 0.024], color: '$gold', bias: 0.05, on: 'front' })),
+      { t: 'box', at: [0.08, 0.14, 0.12], size: [0.54, 0.5, 0.22], color: '$red', tone: -0.08, front: { k: 'snow', size: 0.42, color: '#FBF6EC' } },
+      { t: 'box', at: [0.14, 0.2, 0.34], size: [0.42, 0.44, 0.1], color: '$red', tone: 0.06, bias: 0.01 },
+      { t: 'box', at: [0.04, 0.18, 0.34], size: [0.11, 0.42, 0.22], color: '$red', tone: -0.04 },
+      { t: 'box', at: [0.55, 0.18, 0.34], size: [0.11, 0.42, 0.22], color: '$red', tone: -0.04, bias: 0.02 },
+      { t: 'cyl', at: [0.095, 0.61, 0.5], r: 0.065, h: 0.07, color: '$gold', bias: 0.02 },
+      { t: 'cyl', at: [0.605, 0.61, 0.5], r: 0.065, h: 0.07, color: '$gold', bias: 0.04 },
+      // Hvit pelskant langs toppen
+      { t: 'extrude', axis: 'y', at: 0.05, len: 0.18, profile: strap([[0.02, 0.9], ...arch(0.02, 0.68, 0.99, 1.4, 8), [0.68, 0.9]], [[0.07, 0.9], ...arch(0.09, 0.61, 0.95, 1.3, 8), [0.63, 0.9]]), color: '$white', tone: -0.06, bias: 0.06 },
+    ],
+  },
+  {
+    id: 'jul.pepperkakehus',
+    name: 'Pepperkakehus',
+    family: 'jul',
+    kind: 'nattbord',
+    size: [1, 1],
+    height: 1.16,
+    palette: { ...PAL, cake: '#A8683A' },
+    light: { at: [0.35, 0.4, 0.75], r: 0.8, power: 0.5 },
+    parts: [
+      ...turnedFeet(0.14, 0.16, 0.56, 0.54, 0.46, '$wood', 0.035),
+      { t: 'cyl', at: [0.35, 0.35, 0.46], r: 0.33, h: 0.04, color: '$red' },
+      { t: 'cyl', at: [0.35, 0.35, 0.5], r: 0.29, h: 0.02, color: '$white', bias: 0.02 },
+      { t: 'extrude', axis: 'y', at: 0.2, len: 0.28, profile: [[0.17, 0.52], [0.53, 0.52], [0.53, 0.76], [0.35, 1.0], [0.17, 0.76]], color: '$cake', bias: 0.2 },
+      { t: 'extrude', axis: 'y', at: 0.16, len: 0.36, profile: [[0.1, 0.72], [0.35, 1.06], [0.6, 0.72], [0.6, 0.77], [0.35, 1.11], [0.1, 0.77]], color: '$white', bias: 0.3 },
+      { t: 'box', at: [0.3, 0.48, 0.52], size: [0.1, 0.01, 0.16], color: '#5B3320', bias: 0.4, on: 'front' },
+      { t: 'box', at: [0.2, 0.48, 0.6], size: [0.07, 0.01, 0.08], color: '#FFE39A', bias: 0.4, on: 'front' },
+      { t: 'box', at: [0.43, 0.48, 0.6], size: [0.07, 0.01, 0.08], color: '#FFE39A', bias: 0.4, on: 'front' },
+      { t: 'extrude', axis: 'y', at: 0.48, len: 0.01, profile: oval(0.35, 0.84, 0.035, 0.035, 8), color: '$red', bias: 0.41, on: 'front' },
+      ...([[0.13, 0.75], [0.23, 0.89], [0.47, 0.89], [0.57, 0.75]] as V2[]).map(([x, z], i): Part => ({ t: 'box', at: [mm(x - 0.02), 0.52, z], size: [0.04, 0.01, 0.04], color: BAUBLES[i], bias: 0.45, on: 'front' })),
+      { t: 'cyl', at: [0.56, 0.48, 0.52], r: 0.045, r2: 0.005, h: 0.14, color: '$green', bias: 0.42 },
+    ],
+  },
+  {
+    id: 'jul.spark',
+    name: 'Spark med lykt',
+    family: 'jul',
+    kind: 'stol',
+    size: [1, 2],
+    height: 1.12,
+    palette: PAL,
+    sit: { at: [0.35, 0.86], z: 0.46 },
+    parts: [
+      // Meier som svinger opp foran
+      ...[0.1, 0.56].map((x, i): Part => ({ t: 'extrude', axis: 'x', at: x, len: 0.03, profile: [[0.02, 0], [1.12, 0], [1.28, 0.08], [1.36, 0.22], [1.33, 0.24], [1.24, 0.12], [1.1, 0.035], [0.02, 0.035]], color: '#5A6462', bias: i ? 0.2 : -0.4 })),
+      ...([[0.1, 0.52], [0.56, 0.52], [0.1, 0.98], [0.56, 0.98]] as V2[]).map(([x, y], i): Part => ({ t: 'box', at: [x - 0.005, y, 0.03], size: [0.04, 0.04, i < 2 ? 1.02 : 0.38], color: '$wood', bias: i % 2 ? 0.02 : -0.1 })),
+      { t: 'box', at: [0.04, 0.5, 1.02], size: [0.62, 0.05, 0.05], color: '$wood', tone: 0.1, bias: 0.05 },
+      { t: 'box', at: [0.12, 0.54, 0.62], size: [0.44, 0.03, 0.09], color: '$red' },
+      { t: 'box', at: [0.12, 0.54, 0.78], size: [0.44, 0.03, 0.09], color: '$red' },
+      { t: 'box', at: [0.07, 0.56, 0.4], size: [0.54, 0.5, 0.04], color: '$red', top: { k: 'slats', n: 5, top: 2, bottom: 2, gap: 'rgba(255,255,255,0.35)' } },
+      { t: 'box', at: [0.12, 0.62, 0.44], size: [0.44, 0.4, 0.03], color: '$white', bias: 0.03, top: { k: 'snow', size: 0.36, color: '#B4372F' } },
+      { t: 'cyl', at: [0.61, 1.06, 0.32], r: 0.05, h: 0.14, color: '#FFE39A', bias: 0.3 },
+      { t: 'cyl', at: [0.61, 1.06, 0.46], r: 0.055, r2: 0.02, h: 0.05, color: '#3A3E3F', bias: 0.31 },
+    ],
+  },
+  {
+    id: 'jul.stake',
+    name: 'Adventsstake på hylle',
+    family: 'jul',
+    kind: 'lampe',
+    size: [1, 1],
+    height: 1.4,
+    palette: PAL,
+    light: { at: [0.35, 0.35, 1.2], r: 1.5, power: 0.8 },
+    parts: [
+      ...squareLegs(0.1, 0.16, 0.6, 0.54, 0.66, '$white', 0.05),
+      { t: 'box', at: [0.1, 0.17, 0.2], size: [0.5, 0.36, 0.03], color: '$white', bias: -0.2 },
+      { t: 'box', at: [0.2, 0.22, 0.23], size: [0.26, 0.24, 0.18], color: '$green', bias: -0.15, front: { k: 'snow', size: 0.4 }, right: { k: 'snow', size: 0.4 } },
+      { t: 'box', at: [0.05, 0.12, 0.66], size: [0.6, 0.46, 0.04], color: '$white' },
+      { t: 'box', at: [0.14, 0.29, 0.7], size: [0.42, 0.12, 0.03], color: '$red', bias: 0.3 },
+      { t: 'extrude', axis: 'y', at: 0.335, len: 0.03, profile: [[0.06, 0.92], [0.35, 1.18], [0.64, 0.92], [0.6, 0.9], [0.35, 1.12], [0.1, 0.9]], color: '$red', bias: 0.32 },
+      { t: 'box', at: [0.335, 0.335, 0.73], size: [0.03, 0.03, 0.4], color: '$red', bias: 0.31 },
+      ...([[0.08, 0.93], [0.17, 1.01], [0.26, 1.09], [0.35, 1.16], [0.44, 1.09], [0.53, 1.01], [0.62, 0.93]] as V2[]).flatMap(([x, z]): Part[] => [
+        { t: 'cyl', at: [x, 0.35, z], r: 0.016, h: 0.13, color: '$white', bias: 0.4 },
+        { t: 'cyl', at: [x, 0.35, z + 0.13], r: 0.015, r2: 0.002, h: 0.055, color: '#F7B84B', bias: 0.42 },
+      ]),
+    ],
+  },
+  {
+    id: 'jul.teppe',
+    name: 'Snøfnuggteppe',
+    family: 'jul',
+    kind: 'teppe',
+    size: [2, 2],
+    height: 0.02,
+    layer: 'gulv',
+    palette: PAL,
+    parts: [
+      { t: 'cyl', at: [0.7, 0.7, 0], r: 0.68, h: 0.004, color: '$white', bias: -9 },
+      { t: 'cyl', at: [0.7, 0.7, 0.004], r: 0.63, h: 0.004, color: '$red', bias: -8.9 },
+      { t: 'box', at: [0.24, 0.24, 0.008], size: [0.92, 0.92, 0.002], color: '$red', bias: -8.8, top: { k: 'snow', size: 0.47 } },
+    ],
+  },
+]

@@ -5,7 +5,8 @@ import { sound } from '@/services/sound'
 import type { WardTypeId } from '@/types'
 import type { AgentInput } from './scene/agents'
 import { bubbleAt, fitCamera as fitPlan, panBy, PlanRenderer, toWorld, viewFor, type Camera } from './plan/drawPlan'
-import type { CareKind, RoomDesign } from '@/types'
+import type { RoomDesign } from '@/types'
+import type { BubbleKind } from './scene/careIcons'
 import { P } from './plan/planKit'
 import { bedRoomId, buildFloorPlan, roomAt, type FloorPlan, type PlanRoom } from './plan/floorPlan'
 import { PlanCrowd, type PlanLook, type PlanResidentInput } from './plan/planAgents'
@@ -26,7 +27,7 @@ export interface WardMapProps {
   /** Romnumre der en hovedperson har noe å fortelle. */
   heartRooms: number[]
   /** Romnummer → stunden beboeren gjerne vil ha. */
-  care: { room: number; kind: CareKind }[]
+  care: { room: number; kind: BubbleKind }[]
   /** Spilleren, katten og arbeidstøyet. */
   look: PlanLook
   onCat: () => void

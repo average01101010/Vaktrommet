@@ -2,6 +2,7 @@ import { PROFESSIONS, SKILLS } from '@/data/professions'
 import { STORIES, STORY_ORDER } from '@/data/stories'
 import type { GameState } from '@/types'
 import { offlineCapHours } from './modifiers'
+import { storyUnlocked, waitsFor } from './rooms'
 import { gameMinutesToRealMs, liveMinute } from './time'
 
 export interface PlannedNotification {
@@ -41,12 +42,13 @@ export function upcomingNotifications(state: GameState, nowMs: number): PlannedN
     const def = STORIES[id]
     const progress = state.stories[id]
     // Første kapittel møter spilleren i spillet; etterpå sier hovedpersonen fra selv.
+    if (!storyUnlocked(state, id) || waitsFor(state, id)) continue
     if (progress.started || progress.chapter === 0 || progress.chapter >= def.chapters.length || progress.readyAt <= minute) continue
     out.push({
       id: `historie-${id}`,
       at: nowMs + gameMinutesToRealMs(progress.readyAt - minute),
       title: `${def.name} vil fortelle deg noe`,
-      body: `Hun sitter på rom ${def.room} og venter på deg.`,
+      body: `${def.pronoun[0] === 'han' ? 'Han' : 'Hun'} sitter på rom ${def.room} og venter på deg.`,
     })
   }
   return out.sort((a, b) => a.at - b.at)

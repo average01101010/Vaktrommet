@@ -6,7 +6,7 @@ import { priceOf, surfacePrice, type Price } from '@/furni/prices'
 import { FLOOR_BY_ID, WALL_BY_ID } from '@/furni/surfaces'
 import type { GameState, Reward, StoryId } from '@/types'
 import { applyReward, type ActionResult } from './actions'
-import { designOf, storyPhase, wishMet } from './rooms'
+import { designOf, settleStoryResidents, storyPhase, wishMet } from './rooms'
 import { cloneState, pushEvent } from './simulation'
 
 /** Handlingene rundt rommene og hovedpersonene: kjøpe, innrede, og følge en historie. */
@@ -105,5 +105,9 @@ export function finishChapter(state: GameState, id: StoryId): ActionResult<{ rew
   p.started = false
   p.readyAt = d.minute + chapter.waitMin
   pushEvent(d, 'takk', `${def.name}: «${chapter.memory.title}».`)
+  // Noen historier begynner der andre er kommet et stykke på vei.
+  const known = new Set(d.residents.map((r) => r.story))
+  settleStoryResidents(d)
+  for (const r of d.residents) if (r.story && !known.has(r.story)) pushEvent(d, 'avdeling', `${r.name} flyttet inn på rom ${r.room}.`)
   return { ok: true, state: d, reward, last: p.chapter >= def.chapters.length }
 }

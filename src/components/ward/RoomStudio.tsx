@@ -3,14 +3,15 @@ import { createPortal } from 'react-dom'
 import { STORIES, type StoryChapter } from '@/data/stories'
 import { expectedRates } from '@/engine/actions'
 import { canPay } from '@/engine/home'
+import { roomWishIn } from '@/engine/care'
 import { storyPhase, wishMet } from '@/engine/rooms'
 import { gameMinutesToRealMs, minuteOfDay } from '@/engine/time'
 import { CATALOG, FAMILIES, FURNI } from '@/furni/catalog'
 import { footprintOf } from '@/furni/geometry'
 import { canPlace, checkRoom, firstFreeSpot, roomShapeFor } from '@/furni/grid'
-import { priceOf, surfacePrice, type Price } from '@/furni/prices'
+import { NOT_FOR_SALE, priceOf, surfacePrice, type Price } from '@/furni/prices'
 import { ROOM_FLOORS, WALLS, type SurfaceDef } from '@/furni/surfaces'
-import { TILE, type FurniFamily, type Placement, type Rot } from '@/furni/types'
+import { TILE, type FurniFamily, type Placement, type Rot, type V2 } from '@/furni/types'
 import { cx, fmtCompact, fmtDuration, fmtInt } from '@/lib/format'
 import { sound } from '@/services/sound'
 import { useGame } from '@/store/gameStore'
@@ -23,6 +24,7 @@ import { RoomResident } from './furni/resident'
 import { swatchURL } from './furni/swatch'
 import { thumbURL } from './furni/thumb'
 import { residentStyleFor } from './plan/planAgents'
+import type { FigureStyle } from './scene/character'
 import type { View } from './scene/iso'
 import { playerStyle } from './scene/playerStyle'
 import { STORY_STYLES } from './scene/storyStyles'
@@ -74,6 +76,11 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
   const phase = storyId ? storyPhase(game, storyId) : null
   const chapter = storyId && phase === 'onske' ? STORIES[storyId].chapters[game.stories[storyId].chapter] : null
 
+  /** Ønsket til en vanlig beboer, og takken når det er oppfylt. */
+  const roomWish = storyId ? null : roomWishIn(game, bed)
+  const wanted = chapter ?? roomWish
+  const [thanks, setThanks] = useState<{ thanks: string; hearts: number; giftReady: boolean } | null>(null)
+
   const [held, setHeld] = useState<HeldFurni | null>(null)
   const [panel, setPanel] = useState<Panel>('mobler')
   const [shelf, setShelf] = useState<Shelf>('lager')
@@ -112,7 +119,7 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
 
   const placements = design.placements
   const check = useMemo(() => checkRoom(shape, placements, FURNI), [shape, placements])
-  const wishDone = chapter ? wishMet(chapter.wish, shape, placements) : false
+  const wishDone = wanted ? wishMet(wanted.wish, shape, placements) : false
 
   const me = useMemo(() => playerStyle(game.home.me), [game.home.me])
   const now = { design, held, night, style, beacon, talk, boxes, me, cat: game.home.cat, minute: game.minute }
@@ -120,6 +127,7 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
   live.current = now
   const viewRef = useRef<View | null>(null)
   const residentRef = useRef<RoomResident | null>(null)
+  const castRef = useRef<{ you: RoomResident; guest: RoomResident; visit: { style: FigureStyle; seat: number | null; at: number } | null } | null>(null)
   const hasResident = Boolean(resident)
 
   /** Holder møbelet innenfor rommet og regner ut om det får stå der. */
@@ -146,6 +154,11 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
     const you = new RoomResident(shape)
     you.hold = true
     you.speed = 1.6
+    // En av de andre hovedpersonene kan komme på besøk når noe vises fram.
+    const guest = new RoomResident(shape)
+    guest.hold = true
+    castRef.current = { you, guest, visit: null }
+    let greeted = false
     const cat = new RoomResident(shape)
     cat.speed = 1.15
     if (import.meta.env.DEV) Object.assign(window, { __vaktrommetRoom: { resident: figure } })
@@ -247,10 +260,24 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
       const solid = s.held?.uid ? s.design.placements.filter((p) => p.uid !== s.held!.uid) : s.design.placements
       figure.hold = s.talk !== null
       // Du går litt inn i rommet, og unna der beboeren står.
-      if (time > 0.4 && time - dt <= 0.4) you.walkTo([2, bed % 2 === 1 ? 4 : 1], solid, FURNI) || you.walkTo([1, bed % 2 === 1 ? 4 : 1], solid, FURNI)
+      if (time > 0.4 && time - dt <= 0.4) {
+        const spot = you.clearSpot(hasResident ? [figure.goal(solid, FURNI)] : [], solid, FURNI)
+        if (spot) you.walkTo(spot, solid, FURNI)
+      }
+      const visit = castRef.current?.visit
+      const guestHere = Boolean(visit && now >= visit.at)
+      if (visit && guestHere) {
+        if (!greeted) {
+          greeted = true
+          const spot = visit.seat !== null && guest.goTo(visit.seat, solid, FURNI) ? null : guest.clearSpot([figure.goal(solid, FURNI), you.goal(solid, FURNI)], solid, FURNI)
+          if (spot) guest.walkTo(spot, solid, FURNI)
+        }
+        guest.update(dt, solid, FURNI)
+        figure.avoid = guest.target
+      }
       you.update(dt, solid, FURNI)
       cat.avoid = figure.target
-      figure.avoid = cat.pose === 'gaar' ? null : cat.target
+      if (!guestHere) figure.avoid = cat.pose === 'gaar' ? null : cat.target
       if (s.cat) cat.update(dt, solid, FURNI)
       if (hasResident) figure.update(dt, solid, FURNI)
       const joy = joyAt.current === null ? null : (now - joyAt.current) / 1000
@@ -271,6 +298,7 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
           resident: hasResident ? figure : null,
           style: s.style,
           me: { figure: you, style: s.me },
+          guest: visit && guestHere ? { figure: guest, style: visit.style } : null,
           cat: s.cat ? { figure: cat, cat: s.cat } : null,
           beacon: s.beacon,
           boxes: s.talk?.kind === 'intro' ? s.boxes : 0,
@@ -367,8 +395,18 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
     setShelf(talk.chapter.brings ? 'lager' : 'kommunal')
   }
   const show = () => {
-    if (!storyId || !chapter) return
-    const target = placements.find((p) => (chapter.wish.item.id ? p.id === chapter.wish.item.id : FURNI[p.id]?.kind === chapter.wish.item.kind))
+    if (!wanted) return
+    const { item } = wanted.wish
+    const target = placements.find((p) => (item.id ? p.id === item.id : item.kind ? FURNI[p.id]?.kind === item.kind : FURNI[p.id]?.family === item.family))
+    if (!chapter || !storyId) {
+      const r = act().finishRoomWish()
+      if (!r) return
+      setHeld(null)
+      setThanks(r)
+      joyAt.current = performance.now() + 500
+      if (target) residentRef.current?.goTo(target.uid, placements, FURNI, true)
+      return
+    }
     const reward = act().finishChapter(storyId)
     if (!reward) return
     setHeld(null)
@@ -377,13 +415,22 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
     signalAt.current = chapter.atNight ? performance.now() + 1800 : null
     joyAt.current = performance.now() + (chapter.atNight ? 6500 : 900)
     if (target) residentRef.current?.goTo(target.uid, placements, FURNI, true)
+    const cast = castRef.current
+    if (cast && residentRef.current) {
+      const chair = chapter.guest ? placements.find((p) => p.uid !== target?.uid && FURNI[p.id]?.sit) : undefined
+      if (chapter.guest) cast.visit = { style: STORY_STYLES[chapter.guest], seat: chair?.uid ?? null, at: performance.now() + 900 }
+      // Du går til side, så dere ser hverandre alle sammen.
+      const others = [residentRef.current.goal(placements, FURNI), ...(chair ? [[(chair.x + 0.5) * TILE, (chair.y + 0.5) * TILE] as V2] : [])]
+      const spot = cast.you.clearSpot(others, placements, FURNI)
+      if (spot) cast.you.walkTo(spot, placements, FURNI)
+    }
     setTalk({ kind: 'reaksjon', chapter, reward })
   }
 
   const chip = 'rounded-full px-3 py-1.5 text-[12.5px] font-extrabold transition-colors'
   const shelves: { id: Shelf; name: string }[] = [
     { id: 'lager', name: `Lageret${stored.length ? ` (${stored.reduce((n, id) => n + storage[id], 0)})` : ''}` },
-    ...FAMILIES.filter((f) => f.id !== 'astrid'),
+    ...FAMILIES.filter((f) => !NOT_FOR_SALE.has(f.id)),
   ]
   const items = shelf === 'lager' ? stored.map((id) => FURNI[id]) : CATALOG.filter((d) => d.family === shelf)
 
@@ -441,7 +488,16 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
       ) : (
         <div className="h-[21.5rem] shrink-0 space-y-2.5 overflow-y-auto border-t border-blekk/10 bg-papir px-3 pt-2.5 pb-3 pb-safe shadow-loft lg:h-auto lg:w-[390px] lg:overflow-y-auto lg:border-t-0 lg:border-l lg:p-5">
           {/* ---- Ønsket ---- */}
-          {chapter && !held && (
+          {thanks && !held && (
+            <div className="animate-inn rounded-2xl bg-[#FBF1E6] px-3.5 py-2.5">
+              <p className="text-[14px] leading-snug font-bold">{thanks.thanks}</p>
+              <div className="mt-1.5 flex items-center gap-1.5 text-[12.5px] font-extrabold text-[#C2566A]">
+                <Icon name="hjerte" size={15} filled /> +{thanks.hearts}
+                {thanks.giftReady && <span className="ml-1 rounded-full bg-rav-soft px-2.5 py-0.5 text-rav-2">En gave venter på deg</span>}
+              </div>
+            </div>
+          )}
+          {wanted && !held && (
             <div className={cx('rounded-2xl px-3 py-2.5 transition-colors', wishDone ? 'bg-skog-soft' : 'bg-[#FBE9E4]')}>
               <div className="flex items-center gap-2.5">
                 <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-full text-white', wishDone ? 'bg-skog' : 'bg-[#D9534F]')}>
@@ -449,7 +505,7 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-bold text-blekk-3">{resident?.name} ønsker seg</div>
-                  <div className="text-[13.5px] leading-tight font-extrabold">{chapter.wishText}</div>
+                  <div className="text-[13.5px] leading-tight font-extrabold">{wanted.wishText}</div>
                 </div>
                 {wishDone ? (
                   <button className="knapp knapp-primar shrink-0 animate-inn !px-4 !py-2 !text-[13px]" onClick={show}>
@@ -461,7 +517,8 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
                   </button>
                 )}
               </div>
-              {hint && !wishDone && <p className="mt-2 text-[12.5px] leading-snug text-blekk-2">{chapter.hint}</p>}
+              {roomWish && !wishDone && !hint && <p className="mt-1.5 text-[13px] leading-snug text-blekk-2">{roomWish.ask}</p>}
+              {hint && !wishDone && <p className="mt-2 text-[12.5px] leading-snug text-blekk-2">{wanted.hint}</p>}
             </div>
           )}
 

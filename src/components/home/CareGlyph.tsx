@@ -1,7 +1,6 @@
-import type { CareKind } from '@/types'
-import { CARE_ICON } from '../ward/scene/careIcons'
+import { CARE_ICON, type BubbleKind } from '../ward/scene/careIcons'
 
-export function CareGlyph({ kind, size = 28 }: { kind: CareKind; size?: number }) {
+export function CareGlyph({ kind, size = 28 }: { kind: BubbleKind; size?: number }) {
   const icon = CARE_ICON[kind]
   return (
     <span className="grid shrink-0 place-items-center rounded-full" style={{ width: size, height: size, background: `${icon.color}1f` }}>
