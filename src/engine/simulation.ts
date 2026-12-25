@@ -4,6 +4,7 @@ import { INSPECTIONS } from '@/data/league'
 import { RESIDENT_PROFILES } from '@/data/residents'
 import { STARTER_SYNERGY_IDS, SYNERGY_BY_ID } from '@/data/synergies'
 import { THANKS_FROM, THANKS_TEXTS, THANKS_TEXTS_BY_PROFILE } from '@/data/thanks'
+import { emptyHouse } from '@/data/house'
 import { emptyUpgradeLevels } from '@/data/upgrades'
 import { WARD_TYPE_ORDER } from '@/data/wards'
 import type {
@@ -134,6 +135,7 @@ export function createInitialState(nowMs: number, seed: number = nowMs): GameSta
       natt: ['s4', null, null, null, null],
     },
     upgrades: emptyUpgradeLevels(),
+    house: emptyHouse(),
     tier: 0,
     dilemmas: {
       active: [{ uid: 1, defId: 'kaffekasse', postedAt: 0, tilt: -2 }],

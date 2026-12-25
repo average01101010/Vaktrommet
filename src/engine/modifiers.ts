@@ -1,5 +1,6 @@
 import { BALANCE, RARITY, TIERS } from '@/data/balance'
 import { SKILL_ORDER } from '@/data/professions'
+import { HOUSE_PROJECTS } from '@/data/house'
 import { UPGRADES } from '@/data/upgrades'
 import { WARD_TYPE_ORDER, WARD_TYPES } from '@/data/wards'
 import type { GameState, ModifierDelta, Modifiers, ShiftId, SkillId, StaffMember } from '@/types'
@@ -43,11 +44,11 @@ function applyDelta(m: Modifiers, d: ModifierDelta, level: number): void {
   if (d.skillMult) for (const s of SKILL_ORDER) m.skillMult[s] *= pow(d.skillMult[s])
 }
 
-export type ModifierSource = Pick<GameState, 'upgrades' | 'wardType' | 'prestige'>
+export type ModifierSource = Pick<GameState, 'upgrades' | 'wardType' | 'prestige' | 'house'>
 
 /**
  * Summerer alt som påvirker motoren til ett sett modifikatorer:
- * kjøpte oppgraderinger, avdelingstypen, fagbøker og renommé.
+ * kjøpte oppgraderinger, avdelingstypen, husprosjekter, fagbøker og renommé.
  */
 export function modifiersFor(state: ModifierSource): Modifiers {
   const m = baseModifiers()
@@ -60,8 +61,16 @@ export function modifiersFor(state: ModifierSource): Modifiers {
     const level = state.prestige.fagboker[id] ?? 0
     if (level > 0) applyDelta(m, WARD_TYPES[id].fagbok.perLevel, level)
   }
+  // Varige pengebonuser legges sammen, de ganges ikke: da vokser inntekten jevnt i det uendelige.
+  let lasting = state.prestige.renomme * BALANCE.renommeBudget
+  for (const def of HOUSE_PROJECTS) {
+    const level = state.house[def.id] ?? 0
+    if (level === 0) continue
+    def.apply?.(m, level)
+    lasting += (def.budgetPerLevel ?? 0) * level
+  }
   m.fagpoengMult *= 1 + state.prestige.renomme * BALANCE.renommeFagpoeng
-  m.budgetMult *= 1 + state.prestige.renomme * BALANCE.renommeBudget
+  m.budgetMult *= 1 + lasting
   return m
 }
 

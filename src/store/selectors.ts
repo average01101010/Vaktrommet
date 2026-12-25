@@ -12,7 +12,8 @@ export function useModifiers(): Modifiers {
   const upgrades = useGame((s) => s.game.upgrades)
   const wardType = useGame((s) => s.game.wardType)
   const prestige = useGame((s) => s.game.prestige)
-  return useMemo(() => modifiersFor({ upgrades, wardType, prestige }), [upgrades, wardType, prestige])
+  const house = useGame((s) => s.game.house)
+  return useMemo(() => modifiersFor({ upgrades, wardType, prestige, house }), [upgrades, wardType, prestige, house])
 }
 
 /**

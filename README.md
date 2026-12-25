@@ -68,7 +68,7 @@ supabase/migrations/   Databaseskjema (ikke kjørt automatisk)
 
 ## Prøverommet (møblering, fase 0)
 
-Under «Prøverom» på avdelingsfanen ligger ett beboerrom på rutenett der møbler kan settes ut, flyttes, snus og fjernes, mens en beboer bruker det som står der. Det er første steg i planen i `docs/plan-moblering.md` og er ikke koblet til spilltilstanden – innredningen lagres for seg i nettleseren.
+Under «Prøverom» på avdelingsfanen ligger ett beboerrom på rutenett der møbler kan settes ut, flyttes, snus og fjernes, mens en beboer bruker det som står der. Det er første steg i planen i `docs/plan.md` og er ikke koblet til spilltilstanden – innredningen lagres for seg i nettleseren.
 
 - **Oppskrifter** (`src/components/ward/furni/types.ts`, `catalog/`): et møbel er ren data – deler, fotavtrykk i ruter, og punkter for å sitte, ligge og lyse. ID-en er fast (`familie.navn`) og gjenbrukes aldri. Farger peker på møbelets palett, og dekor velges fra et navngitt utvalg (`decos.ts`), så oppskriftene tåler å lagres som JSON.
 - **Byggeklosser** (`shapes.ts`): i tillegg til rette bokser finnes sylinder og kjegle (også skrå), avsmalnende boks, mangekant trukket rett opp, og et omriss trukket ut langs en akse. Det er disse som gir dreide bein, buede gavler, svungne fronter og tilbakelente rygger.

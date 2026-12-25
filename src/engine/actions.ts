@@ -12,12 +12,15 @@ import {
   SHOP_BY_ID,
   softBannerCost,
 } from '@/data/economy'
+import { HOUSE_BY_ID, HOUSE_MIN_TIER, HOUSE_STAGE, houseCost, houseStage } from '@/data/house'
 import { UPGRADE_BY_ID, upgradeCost } from '@/data/upgrades'
 import type {
   BannerId,
   DilemmaResolution,
   Effect,
   GameState,
+  HouseProjectDef,
+  HouseProjectId,
   PlayerProfession,
   Rarity,
   Requirement,
@@ -55,7 +58,7 @@ import {
 import { generateStaff } from './staffFactory'
 import { absenceActive, canWork, isGradert, startAbsence, syncGaps } from './absence'
 import { evaluateShift, shiftCountOf, wageOf } from './synergy'
-import { dayNumber, isWeekendShift, MIN_PER_HOUR, MIN_PER_SHIFT, osloDayIndex, osloWeekKey, realMsToGameMinutes, seasonId, shiftAt } from './time'
+import { dayNumber, gameMinutesToRealMs, isWeekendShift, MIN_PER_HOUR, MIN_PER_SHIFT, osloDayIndex, osloWeekKey, realMsToGameMinutes, seasonId, shiftAt } from './time'
 
 /**
  * Alle spillerhandlinger som rene funksjoner: (state, …) → ny state eller feil.
@@ -286,6 +289,53 @@ export function buyUpgrade(state: GameState, id: UpgradeId): ActionResult {
   if (admitted.length > 0) pushEvent(d, 'beboer', `${admitted.length} nye beboere har flyttet inn i den nye fløyen.`)
   markOnboarding(d, 'trainedOrUpgraded')
   return { ok: true, state: d }
+}
+
+// ---------------------------------------------------------------------------
+// Husets fellesprosjekter
+// ---------------------------------------------------------------------------
+
+export interface HouseStatus {
+  level: number
+  cost: number
+  affordable: boolean
+  locked: string | null
+  /** Reell tid til man har råd med dagens inntjening, i ms. 0 når man har råd nå. */
+  waitMs: number
+}
+
+/**
+ * Inntjeningen spilleren kan regne med framover. Øyeblikksbildet faller når
+ * flere er på kurs samtidig, så forrige vakt teller også – ellers ville
+ * «klar om» hoppet mellom minutter og mange timer.
+ */
+export function expectedRates(state: GameState): { budget: number; fagpoeng: number } {
+  const now = incomeRates(state)
+  const last = state.shift.last
+  const hours = MIN_PER_SHIFT / MIN_PER_HOUR
+  return { budget: Math.max(now.budget, (last?.budget ?? 0) / hours), fagpoeng: Math.max(now.fagpoeng, (last?.fagpoeng ?? 0) / hours) }
+}
+
+export function houseStatus(state: GameState, def: HouseProjectDef, rates = expectedRates(state)): HouseStatus {
+  const level = state.house[def.id]
+  const cost = houseCost(def, level)
+  const missing = Math.max(0, cost - state.resources[def.currency])
+  const locked = state.tier < HOUSE_MIN_TIER && state.prestige.rotations === 0 ? `Åpner på avdelingsnivå ${HOUSE_MIN_TIER + 1}` : null
+  return { level, cost, affordable: missing === 0, locked, waitMs: gameMinutesToRealMs((missing / rates[def.currency]) * MIN_PER_HOUR) }
+}
+
+export function buildHouse(state: GameState, id: HouseProjectId): ActionResult<{ level: number; stageDone: string | null }> {
+  const def = HOUSE_BY_ID[id]
+  if (!def) return fail('Ukjent prosjekt.')
+  const st = houseStatus(state, def)
+  if (st.locked) return fail(st.locked)
+  if (!st.affordable) return fail(def.currency === 'budget' ? 'Ikke nok budsjettmidler.' : 'Ikke nok Fagpoeng.')
+  const d = cloneState(state)
+  d.resources[def.currency] -= st.cost
+  d.house[id] = st.level + 1
+  const done = d.house[id] % HOUSE_STAGE === 0 ? houseStage(def, st.level).name : null
+  if (done) pushEvent(d, 'avdeling', `${def.name}: «${done}» er ferdig.`)
+  return { ok: true, state: d, level: d.house[id], stageDone: done }
 }
 
 // ---------------------------------------------------------------------------
