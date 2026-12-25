@@ -1,5 +1,5 @@
 import { RESIDENT_FEMALE_NAMES } from '@/data/residents'
-import type { Profession, ResidentProfileId, StoryId, WardTypeId } from '@/types'
+import type { CatState, Profession, ResidentProfileId, StoryId, WardTypeId } from '@/types'
 import type { AgentInput, Aid } from '../scene/agents'
 import { styleFor, type FigureStyle } from '../scene/character'
 import { HAIR_COLORS, SKIN_TONES } from '../scene/palette'
@@ -14,7 +14,7 @@ import { bedRoomId, DINING_SEATS, LOUNGE_SEATS, routeBetween, type FloorPlan, ty
  */
 export interface PlanFigure {
   key: string
-  kind: 'beboer' | 'ansatt'
+  kind: 'beboer' | 'ansatt' | 'meg' | 'katt'
   name: string
   x: number
   y: number
@@ -46,6 +46,18 @@ export interface PlanFigure {
   /** Rommet pleieren svarer ringesnora i. */
   answering: string | null
   stress: number
+  cat?: Pick<CatState, 'coat' | 'collar'>
+}
+
+/** Det spilleren selv bestemmer om hvem som er på kartet og hvordan de ser ut. */
+export interface PlanLook {
+  uniform: string
+  me: FigureStyle
+  /** Rommet spilleren er inne på akkurat nå. */
+  visiting: string | null
+  cat: CatState | null
+  /** Beboer-ID → pynt i håret etter en stund med børsten. */
+  groomed: Record<string, { extra: string }>
 }
 
 export interface PlanResidentInput {
@@ -231,6 +243,8 @@ export class PlanCrowd {
   rings = 0
   private planKey = ''
   private lampTimer = 4
+  private uniform = ''
+  private visiting: string | null = null
 
   private make(key: string, kind: PlanFigure['kind'], name: string, at: Pt, room: string | null, style: FigureStyle, speed: number, aid: Aid | null): PlanFigure {
     return {
@@ -244,7 +258,7 @@ export class PlanCrowd {
     return this.figures.find((f) => f.key === key)
   }
 
-  update(dt: number, plan: FloorPlan, residents: PlanResidentInput[], crew: AgentInput[], staffNames: Record<string, string>, ctx: PlanContext): void {
+  update(dt: number, plan: FloorPlan, residents: PlanResidentInput[], crew: AgentInput[], staffNames: Record<string, string>, ctx: PlanContext, look?: PlanLook): void {
     const key = `${plan.wardType}|${plan.beds}`
     if (key !== this.planKey) {
       this.planKey = key
@@ -252,9 +266,12 @@ export class PlanCrowd {
       this.lamps.clear()
     }
     this.syncResidents(plan, residents, ctx)
-    this.syncCrew(plan, crew, staffNames)
+    this.syncCrew(plan, crew, staffNames, look?.uniform ?? 'standard')
+    if (look) this.syncLook(plan, look, ctx)
     this.updateLamps(dt, ctx)
     for (const f of this.figures) {
+      if (f.kind === 'meg') this.thinkMe(dt, plan, f, ctx)
+      if (f.kind === 'katt') this.thinkCat(dt, plan, f, residents, ctx)
       if (f.kind === 'ansatt') this.thinkStaff(dt, plan, f, residents, ctx)
       step(plan, f, dt)
     }
@@ -291,7 +308,99 @@ export class PlanCrowd {
     })
   }
 
-  private syncCrew(plan: FloorPlan, crew: AgentInput[], staffNames: Record<string, string>): void {
+  /** Send spilleren til et punkt på kartet. */
+  sendMe(plan: FloorPlan, at: Pt, room: string | null): void {
+    const f = this.find('meg')
+    if (!f) return
+    f.wait = 14
+    sendTo(plan, f, { id: `dit-${at[0].toFixed(2)},${at[1].toFixed(2)}`, room, at, pose: 'staar' })
+  }
+
+  private syncLook(plan: FloorPlan, look: PlanLook, ctx: PlanContext): void {
+    let me = this.find('meg')
+    if (!me) {
+      const at: Pt = [plan.corridor.x + 2.2, plan.corridor.y + plan.corridor.h / 2]
+      me = this.make('meg', 'meg', 'Deg', at, null, look.me, 1.75, null)
+      me.goal = 'start'
+      me.wait = 5
+      this.figures.push(me)
+    }
+    me.style = look.me
+    if (look.visiting !== this.visiting) {
+      this.visiting = look.visiting
+      const room = look.visiting ? plan.byId[look.visiting] : null
+      if (room) this.sendMe(plan, room.spots.inne ?? [room.x + room.w / 2, room.y + room.h / 2], room.id)
+    }
+    // Den som har fått stelt håret, bærer pynten resten av døgnet.
+    for (const f of this.figures) {
+      if (f.kind !== 'beboer') continue
+      const extra = look.groomed[f.key.slice(1)]?.extra
+      if (f.style.extra !== extra) f.style = { ...f.style, extra }
+    }
+    let cat = this.find('katt')
+    if (!look.cat) {
+      if (cat) this.figures = this.figures.filter((f) => f !== cat)
+      return
+    }
+    if (!cat) {
+      const at: Pt = [plan.byId.stue.x + 1.2, plan.byId.stue.y + plan.byId.stue.h - 0.7]
+      cat = this.make('katt', 'katt', look.cat.name, at, 'stue', look.me, 1.1, null)
+      cat.goal = 'start'
+      cat.wait = ctx.night ? 0 : 4
+      this.figures.push(cat)
+    }
+    cat.cat = look.cat
+  }
+
+  private thinkMe(dt: number, plan: FloorPlan, f: PlanFigure, ctx: PlanContext): void {
+    f.speed = f.baseSpeed
+    if (f.path.length > 0 || this.visiting) return
+    f.wait -= dt
+    if (f.wait > 0) return
+    f.wait = 9 + Math.random() * 9
+    const v = plan.byId.vaktrom
+    const stroll: Pt = [plan.corridor.x + 1 + Math.random() * (plan.builtW - 2), plan.corridor.y + plan.corridor.h * (0.35 + Math.random() * 0.3)]
+    const roll = Math.random()
+    if (roll < 0.45) sendTo(plan, f, { id: `tur-${Math.random()}`, room: null, at: stroll, pose: 'staar' })
+    else if (roll < 0.7 && !ctx.night) sendTo(plan, f, { id: 'min-stue', room: 'stue', at: [plan.byId.stue.x + 1.6 + Math.random() * 1.4, plan.byId.stue.y + 3.5], pose: 'staar' })
+    else sendTo(plan, f, { id: 'min-kaffe', room: 'vaktrom', at: v.spots.kaffe, pose: 'staar' })
+  }
+
+  private thinkCat(dt: number, plan: FloorPlan, f: PlanFigure, residents: PlanResidentInput[], ctx: PlanContext): void {
+    if (f.path.length > 0) return
+    f.wait -= dt
+    if (f.wait > 0) return
+    f.wait = 12 + Math.random() * 16
+    const beds = residents.map((r) => plan.byId[bedRoomId(r.room)]).filter((r) => r?.kind === 'beboer' && r.guide?.bed)
+    if (ctx.night && beds.length > 0) {
+      // Om natta har noen selskap i fotenden. Hvem det er, skifter fra natt til natt.
+      const room = beds[Math.floor(hash(7, ctx.day) * beds.length)]
+      const bed = room.guide!.bed!
+      const at: Pt = [bed.at[0] - bed.head[0] * 0.5, bed.at[1] - bed.head[1] * 0.5]
+      const id = `fotenden-${room.id}`
+      if (f.goal !== id) sendTo(plan, f, { id, room: room.id, at, pose: 'ligger', z: bed.z, lift: 0.34 + bed.z * LIFT, head: [0, 0] })
+      return
+    }
+    const me = this.find('meg')
+    const roll = Math.random()
+    if (roll < 0.3 && me && me.path.length === 0 && !this.visiting) {
+      sendTo(plan, f, { id: `hos-meg-${Math.random()}`, room: me.room, at: [me.x + 0.45, me.y + 0.1], pose: 'staar' })
+    } else if (roll < 0.55) {
+      const stue = plan.byId.stue
+      sendTo(plan, f, { id: 'soler-seg', room: 'stue', at: [stue.x + 1.2, stue.y + stue.h - 0.7], pose: 'ligger', z: 0, lift: 0.04, head: [0, 0] })
+      f.wait += 14
+    } else if (roll < 0.75 && beds.length > 0) {
+      const room = beds[Math.floor(Math.random() * beds.length)]
+      sendTo(plan, f, { id: `besok-${room.id}`, room: room.id, at: room.spots.inne, pose: 'staar' })
+    } else {
+      const at: Pt = [plan.corridor.x + 1 + Math.random() * (plan.builtW - 2), plan.corridor.y + plan.corridor.h * (0.25 + Math.random() * 0.5)]
+      sendTo(plan, f, { id: `gang-${Math.random()}`, room: null, at, pose: Math.random() < 0.4 ? 'ligger' : 'staar', z: 0, lift: 0.04, head: [0, 0] })
+    }
+  }
+
+  private syncCrew(plan: FloorPlan, crew: AgentInput[], staffNames: Record<string, string>, uniform: string): void {
+    const redress = uniform !== this.uniform
+    this.uniform = uniform
     const wanted = new Set(crew.map((c) => `a${c.id}`))
     for (const f of this.figures) {
       if (f.kind === 'ansatt' && !wanted.has(f.key) && f.answering) this.lamps.set(f.answering, 'ringer')
@@ -301,9 +410,9 @@ export class PlanCrowd {
       let f = this.find(`a${c.id}`)
       if (!f) {
         const seat = plan.byId.vaktrom.spots[`s${(i % 6) + 1}`]
-        f = this.make(`a${c.id}`, 'ansatt', staffNames[c.id] ?? 'Pleier', seat, 'vaktrom', styleFor(c), STAFF_SPEED[c.profession], null)
+        f = this.make(`a${c.id}`, 'ansatt', staffNames[c.id] ?? 'Pleier', seat, 'vaktrom', styleFor(c, uniform), STAFF_SPEED[c.profession], null)
         this.figures.push(f)
-      }
+      } else if (redress) f.style = styleFor(c, uniform)
       f.stress = c.stress
     })
   }

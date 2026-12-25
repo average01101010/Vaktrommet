@@ -8,7 +8,7 @@ import type { GameState, HomeState, StoryId, StoryProgress } from '@/types'
 
 /** Rommene som en del av spilltilstanden: hva som finnes, og om et ønske er oppfylt. */
 
-export const defaultHome = (): HomeState => ({ rooms: {}, storage: {}, surfaces: [...FREE_SURFACES] })
+export const defaultHome = (): HomeState => ({ rooms: {}, storage: {}, surfaces: [...FREE_SURFACES], me: null, uniform: 'standard', wardrobe: [], cat: null })
 
 export const defaultStories = (): Record<StoryId, StoryProgress> => ({ astrid: { chapter: 0, started: false, readyAt: 0, done: [] } })
 

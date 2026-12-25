@@ -93,7 +93,7 @@ export interface LeafPart extends PartBase {
 
 export type Part = BoxPart | CylPart | FrustumPart | PrismPart | ExtrudePart | LeafPart
 
-export type FurniFamily = 'kommunal' | 'furu' | 'teak' | 'bestemor' | 'felles' | 'saer' | 'astrid'
+export type FurniFamily = 'kommunal' | 'furu' | 'teak' | 'bestemor' | 'felles' | 'saer' | 'gave' | 'astrid'
 export type FurniKind = 'seng' | 'stol' | 'nattbord' | 'lampe' | 'kommode' | 'plante' | 'teppe' | 'musikk' | 'pynt'
 
 export interface FurniDef {

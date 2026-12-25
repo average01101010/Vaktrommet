@@ -5,6 +5,7 @@ import { COUNTIES, PLAYER_PROFESSION_ORDER, PLAYER_PROFESSIONS } from '@/data/le
 import { cx, fmtCompact, fmtDuration, fmtInt } from '@/lib/format'
 import { useGame } from '@/store/gameStore'
 import type { PlayerProfession } from '@/types'
+import { MeStudio } from '../home/MeStudio'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 
@@ -122,19 +123,21 @@ export function Toasts() {
   )
 }
 
-/** Første gang: navn på avdelingen, fylke og yrkesgruppe (brukes i topplistene). */
+/** Første gang: hvem er du, og hva heter avdelingen din? */
 export function Onboarding() {
   const profile = useGame((s) => s.game.profile)
+  const me = useGame((s) => s.game.home.me)
   const updateProfile = useGame((s) => s.updateProfile)
+  const [mirror, setMirror] = useState(true)
   const [wardName, setWardName] = useState(profile.wardName)
   const [county, setCounty] = useState(profile.county)
   const [profession, setProfession] = useState<PlayerProfession>(profile.profession)
   if (profile.onboarded) return null
+  if (mirror) return <MeStudio first onClose={() => setMirror(false)} />
   return (
-    <Sheet open locked onClose={() => {}} title="Velkommen som avdelingsleder">
-      <p className="text-[13.5px] text-blekk-2">
-        Du har fått ansvaret for en sliten sykehjemsavdeling. Sett opp vaktlagene, bygg fagmiljøet og gjør den til kommunens
-        stolthet.
+    <Sheet open locked onClose={() => {}} title={me?.name ? `Velkommen, ${me.name}` : 'Velkommen'}>
+      <p className="text-[13.5px] leading-snug text-blekk-2">
+        Avdelingen er litt sliten, men den er din. I dag flytter det inn ei som heter Astrid, og hun har tre esker med seg.
       </p>
       <form
         className="mt-4 space-y-3.5"
@@ -144,7 +147,7 @@ export function Onboarding() {
         }}
       >
         <label className="block">
-          <span className="etikett">Navn på avdelingen</span>
+          <span className="etikett">Hva skal avdelingen hete?</span>
           <input
             value={wardName}
             onChange={(e) => setWardName(e.target.value)}
@@ -152,25 +155,24 @@ export function Onboarding() {
             className="mt-1 w-full rounded-xl border border-blekk/15 bg-papir px-3.5 py-2.5 text-[15px] font-bold outline-none focus:border-skog"
           />
         </label>
-        <label className="block">
-          <span className="etikett">Fylke</span>
+        <details className="rounded-xl bg-blekk/[0.04] px-3.5 py-2.5">
+          <summary className="cursor-pointer text-[13px] font-bold text-blekk-2">Fylke og yrke, for topplista (valgfritt)</summary>
           <select
+            aria-label="Fylke"
             value={county}
             onChange={(e) => setCounty(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-blekk/15 bg-papir px-3 py-2.5 text-[14px] font-semibold outline-none focus:border-skog"
+            className="mt-2.5 w-full rounded-xl border border-blekk/15 bg-papir px-3 py-2.5 text-[14px] font-semibold outline-none focus:border-skog"
           >
             {COUNTIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
-        </label>
-        <div>
-          <span className="etikett">Din yrkesgruppe</span>
-          <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+          <div className="mt-2 grid grid-cols-3 gap-1.5">
             {PLAYER_PROFESSION_ORDER.map((p) => (
               <button
                 key={p}
                 type="button"
+                aria-pressed={profession === p}
                 onClick={() => setProfession(p)}
                 className={cx(
                   'rounded-xl border px-2 py-2 text-[12px] font-bold transition-colors',
@@ -181,9 +183,8 @@ export function Onboarding() {
               </button>
             ))}
           </div>
-        </div>
+        </details>
         <button className="knapp knapp-primar w-full !py-3 !text-[15px]">Ta første vakt</button>
-        <p className="text-center text-[11px] text-blekk-3">Fylke og yrkesgruppe brukes kun til filtrering i topplistene.</p>
       </form>
     </Sheet>
   )

@@ -38,6 +38,59 @@ export class RoomResident {
     ;[this.x, this.y] = center(this.tile)
   }
 
+  /** Et møbel noen andre bruker akkurat nå. */
+  avoid: number | null = null
+
+  /** Gå til en rute på gulvet. */
+  walkTo(tile: V2, placements: Placement[], defs: Defs): boolean {
+    const path = findPath(this.room, blockedTiles(placements, defs), this.tile, tile)
+    if (!path) return false
+    if (this.pose === 'sitter' || this.pose === 'ligger') this.standUp()
+    this.path = path
+    this.target = null
+    this.using = null
+    this.pose = path.length ? 'gaar' : 'staar'
+    return true
+  }
+
+  /** Sett figuren rett ned på et møbel, uten å gå dit først. */
+  place(uid: number, placements: Placement[], defs: Defs, edge = false): boolean {
+    const p = placements.find((q) => q.uid === uid)
+    const def = p && defs[p.id]
+    if (!p || !def) return false
+    const blocked = blockedTiles(placements, defs)
+    const open = reachable(this.room, blocked, this.room.door)
+    const all = accessTiles(this.room, def, p, blocked)
+    const tile = all.find((t) => open.has(tileKey(t))) ?? all[0]
+    if (!tile) return false
+    this.tile = tile
+    this.standUp()
+    this.target = uid
+    this.edge = edge
+    this.arrive(placements, defs)
+    return true
+  }
+
+  /** Still figuren på nærmeste ledige rute ved siden av et punkt, uten å stå i veien for det. */
+  standBeside(at: V2, not: V2, placements: Placement[], defs: Defs): void {
+    const blocked = blockedTiles(placements, defs)
+    const open = reachable(this.room, blocked, this.room.door)
+    let best = Infinity
+    for (let x = 0; x < this.room.cols; x++)
+      for (let y = 0; y < this.room.rows; y++) {
+        if (!open.has(`${x},${y}`) || (x === not[0] && y === not[1])) continue
+        const [cx, cy] = center([x, y])
+        const front = cx + cy - at[0] - at[1]
+        const cost = Math.hypot(cx - at[0], cy - at[1]) + (front > 0.5 ? 1.2 : 0) + (Math.abs(cx - cy - at[0] + at[1]) < 0.4 ? 0.8 : 0)
+        if (cost < best) {
+          best = cost
+          this.tile = [x, y]
+        }
+      }
+    this.standUp()
+    this.flip = at[0] - at[1] > this.x - this.y ? 1 : -1
+  }
+
   /** Sett deg på kanten i stedet for å legge deg, neste gang du er framme ved en seng. */
   private edge = false
 
@@ -183,7 +236,7 @@ export class RoomResident {
   }
 
   private pickNext(placements: Placement[], defs: Defs, blocked: Map<string, number>): void {
-    const usable = placements.filter((p) => defs[p.id] && defs[p.id].layer !== 'gulv' && p.uid !== this.last)
+    const usable = placements.filter((p) => defs[p.id] && defs[p.id].layer !== 'gulv' && p.uid !== this.last && p.uid !== this.avoid)
     // Stol og seng trekker mest, men hun rusler også bort til resten.
     const weighted = usable.flatMap((p) => (defs[p.id].sit || defs[p.id].lie ? [p, p, p] : [p]))
     for (let tries = 0; tries < 4 && weighted.length > 0; tries++) {

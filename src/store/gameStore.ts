@@ -5,6 +5,9 @@ import { SHOP_BY_ID } from '@/data/economy'
 import * as actions from '@/engine/actions'
 import type { ActionResult, ProfileInput, SaveSummary } from '@/engine/actions'
 import * as home from '@/engine/home'
+import * as care from '@/engine/care'
+import type { CareOutcome, Gift } from '@/engine/care'
+import * as wardrobe from '@/engine/wardrobe'
 import { HOUSE_BY_ID } from '@/data/house'
 import { migrateGameState } from '@/engine/migrate'
 import { catchUp, createInitialState, STATE_VERSION } from '@/engine/simulation'
@@ -12,7 +15,7 @@ import { modifiersFor, slotsFor } from '@/engine/modifiers'
 import { restBreachFor } from '@/engine/rest'
 import { cue, type Cue } from '@/lib/feedback'
 import { getAdProvider, getPurchaseProvider } from '@/services/monetization'
-import type {
+import type { PlayerLook,
   AdPlacement,
   BannerId,
   DilemmaResolution,
@@ -84,6 +87,18 @@ interface GameStore {
   startChapter: (id: StoryId) => boolean
   /** Viser fram rommet. Returnerer belønningen, eller null hvis ønsket ikke er oppfylt. */
   finishChapter: (id: StoryId) => Reward | null
+  setLook: (look: PlayerLook) => boolean
+  buyWardrobe: (key: string) => boolean
+  setUniform: (id: string) => boolean
+  /** Fullfører en liten stund med en beboer. */
+  finishCare: (taskId: number) => CareOutcome | null
+  /** Pynter håret til en beboer som nettopp er gredd. */
+  styleHair: (residentId: number, extra: string) => boolean
+  openGift: () => Gift | null
+  adoptCat: (name: string, coat: number) => boolean
+  dressCat: (collar: string) => boolean
+  petCat: () => number
+  feedCat: () => Reward | null
   resolveDilemma: (uid: number, optionId: string) => DilemmaResolution | null
   startCourse: (staffId: StaffId, skill: SkillId) => boolean
   skipCourse: (staffId: StaffId) => boolean
@@ -334,6 +349,20 @@ export const useGame = create<GameStore>()(
         furnishRoom: (bed, design) => run(home.furnishRoom(get().game, bed, design), 'stamp') !== null,
         startChapter: (id) => run(home.startChapter(get().game, id), 'paper') !== null,
         finishChapter: (id) => run(home.finishChapter(get().game, id), 'fanfare')?.reward ?? null,
+
+        setLook: (look) => run(wardrobe.setLook(get().game, look), 'good') !== null,
+        buyWardrobe: (key) => run(wardrobe.buyWardrobe(get().game, key), 'cup') !== null,
+        setUniform: (id) => run(wardrobe.setUniform(get().game, id), 'stamp') !== null,
+        finishCare: (taskId) => {
+          const r = run(care.finishCare(get().game, taskId), 'good')
+          return r && { hearts: r.hearts, memory: r.memory, giftReady: r.giftReady }
+        },
+        styleHair: (id, extra) => run(care.styleHair(get().game, id, extra), 'tap') !== null,
+        openGift: () => run(care.openGift(get().game), 'fanfare')?.gift ?? null,
+        adoptCat: (name, coat) => run(care.adoptCat(get().game, name, coat), 'fanfare') !== null,
+        dressCat: (collar) => run(wardrobe.dressCat(get().game, collar), 'stamp') !== null,
+        petCat: () => run(care.petCat(get().game), 'good')?.hearts ?? 0,
+        feedCat: () => run(care.feedCat(get().game), 'cup')?.reward ?? null,
 
         resolveDilemma: (uid, optionId) => run(actions.resolveDilemma(get().game, uid, optionId), 'stamp')?.resolution ?? null,
 

@@ -1,3 +1,6 @@
+import { DEFAULT_LOOK, wardrobeItem } from '@/data/wardrobe'
+import { countFurni } from '@/furni/designs'
+import { priceOf, surfacePrice } from '@/furni/prices'
 import { BALANCE, INSPECTION_TIERS, RARITY, RARITY_ORDER, SHIFT_ORDER, SHIFTS, WAGE_PER_HOUR } from '@/data/balance'
 import { COUNTIES, PLAYER_PROFESSIONS } from '@/data/league'
 import { emptyUpgradeLevels } from '@/data/upgrades'
@@ -1031,12 +1034,19 @@ export function importSave(_state: GameState, json: string, nowMs: number): Acti
 
 /**
  * Starter helt på nytt. Innstillinger og betalte medlemskap (Pluss, sesongens
- * pass og kjøpsloggen) beholdes; alt annet – også Kaffekopper – nullstilles.
+ * pass og kjøpsloggen) beholdes, og det samme gjør møbler, mønstre og klær
+ * som er kjøpt for Kaffekopper. Alt annet – også Kaffekoppene – nullstilles.
  */
 export function resetGame(state: GameState, nowMs: number): ActionResult {
   const d = createInitialState(nowMs)
   d.settings = { ...state.settings }
   d.profile = { ...state.profile, onboarded: false }
+  // Pynt som er kjøpt for Kaffekopper kan være betalt med ekte penger, og er din for alltid.
+  d.home.me = state.home.me && { ...state.home.me, wear: DEFAULT_LOOK.wear, extra: DEFAULT_LOOK.extra }
+  d.home.wardrobe = state.home.wardrobe.filter((k) => wardrobeItem(k)?.price?.kaffekopper)
+  d.home.surfaces.push(...state.home.surfaces.filter((id) => surfacePrice(id)?.kaffekopper))
+  const owned = [state.home.storage, ...Object.values(state.home.rooms).map((r) => countFurni(r.placements))]
+  for (const items of owned) for (const [id, n] of Object.entries(items)) if (priceOf(id)?.kaffekopper) d.home.storage[id] = (d.home.storage[id] ?? 0) + n
   d.monetization.vip = state.monetization.vip
   d.monetization.purchases = state.monetization.purchases.map((p) => ({ ...p }))
   if (state.monetization.seasonPass.seasonId === d.monetization.seasonPass.seasonId) {

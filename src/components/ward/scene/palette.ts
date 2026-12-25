@@ -21,4 +21,8 @@ export const HAIR_STYLE = {
   krollet: 4,
   hijab: 5,
   tynt: 6,
+  hestehale: 7,
+  bob: 8,
+  fletter: 9,
+  stort: 10,
 } as const

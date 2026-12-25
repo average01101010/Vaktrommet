@@ -4,10 +4,11 @@ import { liveMinute, MIN_PER_DAY, MIN_PER_SHIFT, minuteOfDay } from '@/engine/ti
 import { sound } from '@/services/sound'
 import type { WardTypeId } from '@/types'
 import type { AgentInput } from './scene/agents'
-import { fitCamera as fitPlan, panBy, PlanRenderer, toWorld, type Camera } from './plan/drawPlan'
-import type { RoomDesign } from '@/types'
+import { bubbleAt, fitCamera as fitPlan, panBy, PlanRenderer, toWorld, viewFor, type Camera } from './plan/drawPlan'
+import type { CareKind, RoomDesign } from '@/types'
+import { P } from './plan/planKit'
 import { bedRoomId, buildFloorPlan, roomAt, type FloorPlan, type PlanRoom } from './plan/floorPlan'
-import { PlanCrowd, type PlanResidentInput } from './plan/planAgents'
+import { PlanCrowd, type PlanLook, type PlanResidentInput } from './plan/planAgents'
 
 export interface WardMapProps {
   minute: number
@@ -24,6 +25,11 @@ export interface WardMapProps {
   flaggedRooms: number[]
   /** Romnumre der en hovedperson har noe å fortelle. */
   heartRooms: number[]
+  /** Romnummer → stunden beboeren gjerne vil ha. */
+  care: { room: number; kind: CareKind }[]
+  /** Spilleren, katten og arbeidstøyet. */
+  look: PlanLook
+  onCat: () => void
   /** Innredningen av hvert beboerrom. */
   rooms: Record<string, RoomDesign>
   /** Antall lapper på korktavla. */
@@ -70,7 +76,7 @@ export function WardMap(props: WardMapProps) {
     const crowd = new PlanCrowd()
     const renderer = new PlanRenderer()
     // Til utprøving i konsollen: __vaktrommetMap.clock = 23 * 60 viser avdelingen kl. 23.
-    const dev: { crowd: PlanCrowd; clock: number | null } = { crowd, clock: null }
+    const dev: { crowd: PlanCrowd; clock: number | null; bubbles?: () => { room: number; x: number; y: number; care: boolean }[] } = { crowd, clock: null }
     if (import.meta.env.DEV) Object.assign(window, { __vaktrommetMap: dev })
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -176,10 +182,28 @@ export function WardMap(props: WardMapProps) {
     // bakgrunnen til arket som nettopp kom opp, og lukker det igjen.
     const click = () => {
       if (!tapped) return
-      const [wx, wy] = toWorld(cam, w, h, tapped.x, tapped.y)
+      const { x: tx, y: ty } = tapped
+      const plan = planRef.current
+      const p = latest.current
+      const [wx, wy] = toWorld(cam, w, h, tx, ty)
       tapped = null
-      const room = roomAt(planRef.current, wx, wy)
-      if (room) latest.current.onRoom(room)
+      const v = viewFor(cam, w, h)
+      const near = (at: readonly number[], r: number) => Math.hypot(at[0] - tx, at[1] - ty) <= r
+      // Boblene henger over rommet sitt, og katten er liten: de går foran gulvet bak.
+      const bubble = [...p.heartRooms, ...p.care.map((c) => c.room)].map((n) => plan.byId[bedRoomId(n)]).find((r) => r && near(bubbleAt(v, r), 24))
+      const cat = crowd.find('katt')
+      if (!bubble && cat && near(P(v, cat.x, cat.y, (cat.pose === 'ligger' ? cat.z : 0) + 0.15), Math.max(20, v.tw * 0.36))) {
+        p.onCat()
+        return
+      }
+      const room = bubble ?? roomAt(plan, wx, wy)
+      if (room) {
+        if (room.kind !== 'tomt') crowd.sendMe(plan, room.spots.inne ?? [room.x + room.w / 2, room.y + room.h / 2], room.id)
+        p.onRoom(room)
+      } else if (wy > plan.corridor.y && wy < plan.corridor.y + plan.corridor.h && wx > 0.3 && wx < plan.builtW - 0.3) {
+        crowd.sendMe(plan, [wx, Math.max(plan.corridor.y + 0.3, Math.min(plan.corridor.y + plan.corridor.h - 0.3, wy))], null)
+        sound.play('tap')
+      }
     }
     const cancel = (e: PointerEvent) => {
       pointers.delete(e.pointerId)
@@ -209,6 +233,17 @@ export function WardMap(props: WardMapProps) {
     canvas.addEventListener('pointercancel', cancel)
     canvas.addEventListener('wheel', wheel, { passive: false })
     canvas.addEventListener('keydown', key)
+
+    dev.bubbles = () => {
+      const p = latest.current
+      const v = viewFor(cam, w, h)
+      const at = (room: number, care: boolean) => {
+        const r = planRef.current.byId[bedRoomId(room)]
+        const [x, y] = r ? bubbleAt(v, r) : [0, 0]
+        return { room, x, y, care }
+      }
+      return [...p.heartRooms.map((n) => at(n, false)), ...p.care.map((c) => at(c.room, true))]
+    }
 
     let raf = 0
     let last = performance.now()
@@ -242,7 +277,7 @@ export function WardMap(props: WardMapProps) {
         night: dev.clock !== null ? mod >= 22 * 60 || mod < 6 * 60 : shift === 'natt',
         rapport: MIN_PER_SHIFT - intoShift <= RAPPORT_MINUTES || intoShift < RAPPORT_MINUTES,
         urgency,
-      })
+      }, p.look)
       if (crowd.rings > rings) sound.play('chime')
       rings = crowd.rings
 
@@ -264,6 +299,7 @@ export function WardMap(props: WardMapProps) {
         time: reduced ? time * 0.4 : time,
         flagged: new Set(p.flaggedRooms.map(bedRoomId)),
         hearts: new Set(p.heartRooms.map(bedRoomId)),
+        care: new Map(p.care.map((c) => [bedRoomId(c.room), c.kind])),
         notes: p.notes,
         selected: p.selected,
         followed: p.followed,

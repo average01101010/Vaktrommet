@@ -1,6 +1,8 @@
 import type { Agent, AgentLook, Aid, Anim, BubbleIcon, CarryItem, Garment, ResidentAgent, Walker } from './agents'
 import { roundRect, shade, type View } from './iso'
-import { HAIR_COLORS, HAIR_STYLE, SCARF_COLORS, SCRUBS, SKIN_TONES } from './palette'
+import { UNIFORM_BY_ID, type Pattern } from '@/data/wardrobe'
+import { drawExtra, drawPattern } from './finery'
+import { HAIR_COLORS, HAIR_STYLE, SCARF_COLORS, SKIN_TONES } from './palette'
 
 export interface FigureStyle {
   top: string
@@ -18,6 +20,13 @@ export interface FigureStyle {
   shoes?: string
   /** Eldre går litt lutet. */
   elderly?: boolean
+  /** Mønster på overdelen. */
+  pattern?: Pattern
+  patternColor?: string
+  /** 1: kort skjegg, 2: helskjegg. */
+  beard?: number
+  /** Pynt: sløyfe, skjerf, lue og så videre (se data/wardrobe.ts). */
+  extra?: string
 }
 
 /** Beboere og pårørende: sivile klær, tøfler og eventuelt jakke eller morgenkåpe utenpå. */
@@ -39,11 +48,13 @@ export function residentStyle(r: ResidentAgent): FigureStyle {
   }
 }
 
-export function styleFor(look: AgentLook): FigureStyle {
-  const scrubs = SCRUBS[look.profession]
+export function styleFor(look: AgentLook, uniform = 'standard'): FigureStyle {
+  const u = UNIFORM_BY_ID[uniform] ?? UNIFORM_BY_ID.standard
   return {
-    top: scrubs.top,
-    trousers: scrubs.trousers,
+    top: u.tops[look.profession],
+    trousers: u.trousers[look.profession],
+    pattern: u.pattern,
+    patternColor: u.patternColor,
     skin: SKIN_TONES[look.skin % SKIN_TONES.length],
     hair: (look.hairStyle === HAIR_STYLE.hijab ? SCARF_COLORS : HAIR_COLORS)[look.hair % HAIR_COLORS.length],
     hairStyle: look.hairStyle,
@@ -64,11 +75,25 @@ export interface Pose {
   time: number
   alpha: number
   tired: boolean
+  /** Lukker øynene og smiler. */
+  happy?: boolean
   /** 0–1: hvor travelt figuren har det. Gir foroverlent holdning og fartsstreker. */
   hurry?: number
   carry?: CarryItem | null
   aid?: Aid | null
   anim?: Anim | null
+}
+
+/** En flette: tre ledd og et lite bånd. */
+function braid(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, hair: string): void {
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 ? shade(hair, 0.1) : hair
+    ctx.beginPath()
+    ctx.ellipse(x, y + i * 3 * s, 2.1 * s, 2.2 * s, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.fillStyle = '#C2566A'
+  ctx.fillRect(x - 1.5 * s, y + 10.4 * s, 3 * s, 1.3 * s)
 }
 
 /** Tegner en stilisert figur. Alt er enkle former – ingen rigg, bare litt sprett. */
@@ -132,7 +157,60 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
       ctx.fill()
     }
   }
-  // Morgenkåpa rekker nesten ned til tøflene
+  // Skjørtet på kjolen og festdrakta
+  if (st.garment === 'kjole' || st.garment === 'bunad') {
+    const skirt = st.garment === 'bunad' ? st.trousers : st.top
+    const top = seated ? -13 * s : -14 * s
+    const hem = seated ? -4 * s : st.garment === 'bunad' ? -2.6 * s : -5.4 * s
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(-7.2 * s, top)
+    ctx.lineTo(7.2 * s, top)
+    ctx.quadraticCurveTo(9 * s, (top + hem) / 2, 10.2 * s + swing * 0.8 * s, hem)
+    ctx.quadraticCurveTo(0, hem + 2.2 * s, -10.2 * s + swing * 0.8 * s, hem)
+    ctx.quadraticCurveTo(-9 * s, (top + hem) / 2, -7.2 * s, top)
+    ctx.closePath()
+    ctx.fillStyle = skirt
+    ctx.fill()
+    ctx.clip()
+    if (st.garment === 'kjole' && st.pattern) drawPattern(ctx, s, st.pattern, st.patternColor ?? '#FFFDF8', -11, top / s, 22, (hem - top) / s + 3)
+    ctx.fillStyle = 'rgba(28,37,38,0.13)'
+    ctx.fillRect(-11 * s, hem - 1.6 * s, 22 * s, 4 * s)
+    if (st.garment === 'bunad') {
+      // Broderi nederst, og forkle
+      if (!p.away) {
+        ctx.fillStyle = 'rgba(255,253,248,0.9)'
+        ctx.beginPath()
+        ctx.moveTo(-3.6 * s, top)
+        ctx.lineTo(3.6 * s, top)
+        ctx.lineTo(4.8 * s, hem + 1 * s)
+        ctx.lineTo(-4.8 * s, hem + 1 * s)
+        ctx.fill()
+      }
+      for (let i = -4; i <= 4; i++) {
+        ctx.fillStyle = i % 2 ? '#E0B04A' : '#C2566A'
+        ctx.beginPath()
+        ctx.arc(i * 2.2 * s, hem - 2 * s + Math.abs(i) * -0.14 * s, 0.85 * s, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    ctx.restore()
+  }
+  // Morgenkåpa rekker nesten ned til tøflene, frakken til knærne
+  if (st.garment === 'frakk' && !seated) {
+    ctx.fillStyle = '#EFEBE1'
+    roundRect(ctx, -8.8 * s, -13 * s, 17.6 * s, 7.4 * s, 1.8 * s)
+    ctx.fill()
+    if (!p.away) {
+      ctx.fillStyle = st.trousers
+      ctx.beginPath()
+      ctx.moveTo(-1.7 * s, -13 * s)
+      ctx.lineTo(1.7 * s, -13 * s)
+      ctx.lineTo(3 * s, -5.6 * s)
+      ctx.lineTo(-3 * s, -5.6 * s)
+      ctx.fill()
+    }
+  }
   if (st.garment === 'kaape' && !seated) {
     ctx.fillStyle = st.top
     roundRect(ctx, -8.4 * s, -13 * s, 16.8 * s, 9.6 * s, 2.4 * s)
@@ -147,10 +225,19 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
   ctx.fillStyle = st.top
   roundRect(ctx, -8.2 * s, bodyTop, 16.4 * s, bodyH, 6.5 * s)
   ctx.fill()
+  if (st.pattern) {
+    ctx.save()
+    roundRect(ctx, -8.2 * s, bodyTop, 16.4 * s, bodyH, 6.5 * s)
+    ctx.clip()
+    drawPattern(ctx, s, st.pattern, st.patternColor ?? '#FFFDF8', -8.2, -28, 16.4, 19)
+    ctx.restore()
+  }
   // Myk skygge nederst på overdelen
   ctx.fillStyle = shade(st.top, -0.16)
+  if (st.pattern) ctx.globalAlpha *= 0.35
   roundRect(ctx, -8.2 * s, bodyTop + bodyH - 5 * s, 16.4 * s, 5 * s, 3 * s)
   ctx.fill()
+  if (st.pattern) ctx.globalAlpha /= 0.35
 
   // ---- Sivile klær ----
   if (st.garment === 'hettegenser') {
@@ -180,6 +267,72 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
       ctx.fill()
     }
   }
+  if (st.garment === 'frakk') {
+    // Hvit frakk, åpen foran
+    ctx.fillStyle = '#FBF9F3'
+    if (p.away) {
+      roundRect(ctx, -8.6 * s, bodyTop, 17.2 * s, bodyH, 6.5 * s)
+      ctx.fill()
+    } else {
+      for (const side of [-1, 1] as const) {
+        ctx.beginPath()
+        ctx.moveTo(side * 3.4 * s, bodyTop + 0.4 * s)
+        ctx.quadraticCurveTo(side * 8.6 * s, bodyTop, side * 8.6 * s, bodyTop + 6 * s)
+        ctx.lineTo(side * 8.6 * s, bodyTop + bodyH - 1 * s)
+        ctx.lineTo(side * 1.9 * s, bodyTop + bodyH - 1 * s)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ctx.fillStyle = '#DDD8CB'
+      ctx.fillRect(4 * s, bodyTop + 7.4 * s, 3 * s, 0.8 * s)
+      ctx.fillRect(4.2 * s, bodyTop + 13 * s, 3.2 * s, 0.8 * s)
+    }
+  }
+  if (st.garment === 'seler') {
+    // Smekke, seler og messingknapper
+    ctx.fillStyle = st.trousers
+    if (p.away) {
+      ctx.fillRect(-4.6 * s, bodyTop + 1 * s, 1.8 * s, 12 * s)
+      ctx.fillRect(2.8 * s, bodyTop + 1 * s, 1.8 * s, 12 * s)
+    } else {
+      ctx.fillRect(-5 * s, bodyTop + 0.8 * s, 1.8 * s, 7 * s)
+      ctx.fillRect(3.2 * s, bodyTop + 0.8 * s, 1.8 * s, 7 * s)
+      roundRect(ctx, -5.2 * s, bodyTop + 6.6 * s, 10.4 * s, 9 * s, 1.4 * s)
+      ctx.fill()
+      ctx.fillStyle = shade(st.trousers, 0.14)
+      roundRect(ctx, -2.6 * s, bodyTop + 9 * s, 5.2 * s, 3.6 * s, 0.8 * s)
+      ctx.fill()
+      ctx.fillStyle = '#E0B04A'
+      for (const bx of [-4.1, 4.1]) {
+        ctx.beginPath()
+        ctx.arc(bx * s, bodyTop + 7.8 * s, 0.8 * s, 0, Math.PI * 2)
+        ctx.fill()
+      }
+    }
+    ctx.fillStyle = st.trousers
+    roundRect(ctx, -8.2 * s, bodyTop + 12.6 * s, 16.4 * s, 6.6 * s, 2.4 * s)
+    ctx.fill()
+  }
+  if (st.garment === 'bunad' && !p.away) {
+    // Hvit skjorte under livet, og sølje
+    ctx.fillStyle = st.inner ?? '#FFFDF8'
+    ctx.beginPath()
+    ctx.moveTo(-4.4 * s, bodyTop + 0.4 * s)
+    ctx.lineTo(4.4 * s, bodyTop + 0.4 * s)
+    ctx.lineTo(2.6 * s, bodyTop + 9 * s)
+    ctx.lineTo(-2.6 * s, bodyTop + 9 * s)
+    ctx.fill()
+    ctx.fillStyle = '#E0B04A'
+    for (const [bx, by] of [[-5.6, 6], [5.6, 6], [-4.8, 10], [4.8, 10]]) {
+      ctx.beginPath()
+      ctx.arc(bx * s, bodyTop + by * s, 0.75 * s, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.fillStyle = '#D9DCE0'
+    ctx.beginPath()
+    ctx.arc(0, bodyTop + 4.4 * s, 1.5 * s, 0, Math.PI * 2)
+    ctx.fill()
+  }
   if (st.garment === 'kaape') {
     // Belte og sjalskrage
     ctx.fillStyle = shade(st.top, -0.2)
@@ -201,7 +354,8 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
   // Armer / hender
   const reach = frame || p.anim === 'barre' ? 3 * s : 0 // strekker armene fram mot håndtakene
   const armSwing = swing * 3 * s
-  ctx.fillStyle = shade(st.top, -0.08)
+  const sleeve = st.garment === 'frakk' ? '#F3EFE5' : st.garment === 'bunad' ? (st.inner ?? '#FFFDF8') : shade(st.top, -0.08)
+  ctx.fillStyle = sleeve
   roundRect(ctx, -10.6 * s, bodyTop + 3 * s + armSwing * 0.3, 4.2 * s, 11 * s, 2.1 * s)
   ctx.fill()
   roundRect(ctx, 6.4 * s + reach * 0.4, bodyTop + 3 * s - armSwing * 0.3, 4.2 * s, 11 * s - reach * 0.8, 2.1 * s)
@@ -254,6 +408,37 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
     roundRect(ctx, -8.4 * s, hy - 4 * s, 16.8 * s, 15.5 * s, 6 * s)
     ctx.fill()
   }
+  if (style === HAIR_STYLE.stort) {
+    ctx.fillStyle = hair
+    ctx.beginPath()
+    ctx.arc(0, hy - 1.6 * s, r + 3.4 * s, 0, Math.PI * 2)
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (0.85 + (i / 8) * 1.3)
+      const cx = Math.cos(a) * (r + 2.6 * s)
+      const cy = hy - 1.6 * s + Math.sin(a) * (r + 2.6 * s)
+      ctx.moveTo(cx + 2.6 * s, cy)
+      ctx.arc(cx, cy, 2.6 * s, 0, Math.PI * 2)
+    }
+    ctx.fill()
+  }
+  if (style === HAIR_STYLE.bob) {
+    ctx.fillStyle = hair
+    roundRect(ctx, -9 * s, hy - 5 * s, 18 * s, 12.6 * s, 6 * s)
+    ctx.fill()
+  }
+  if (style === HAIR_STYLE.hestehale) {
+    // Halen svinger litt når man går
+    const sway = swing * 1.6 * s
+    ctx.fillStyle = hair
+    ctx.beginPath()
+    ctx.moveTo(-4.6 * s, hy - 7 * s)
+    ctx.quadraticCurveTo(-13.4 * s, hy - 6 * s, -11.6 * s + sway, hy + 6.4 * s)
+    ctx.quadraticCurveTo(-8.6 * s + sway, hy + 8.4 * s, -7.6 * s + sway, hy + 4 * s)
+    ctx.quadraticCurveTo(-7.4 * s, hy - 1 * s, -3 * s, hy - 4 * s)
+    ctx.closePath()
+    ctx.fill()
+  }
+  if (style === HAIR_STYLE.fletter && p.away) for (const side of [-1, 1] as const) braid(ctx, side * 6.4 * s, hy + 2 * s, s, hair)
   if (isHijab) {
     ctx.fillStyle = hair
     ctx.beginPath()
@@ -309,8 +494,9 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
       ctx.quadraticCurveTo(-r * 0.7, hy - 2.4 * s, -r - 0.4 * s, hy + 0.2 * s)
       ctx.closePath()
       ctx.fill()
-      if (style === HAIR_STYLE.krollet) curls(ctx, hy, r, s, hair)
-      if (style === HAIR_STYLE.langt) {
+      if (style === HAIR_STYLE.krollet || style === HAIR_STYLE.stort) curls(ctx, hy, r, s, hair)
+      if (style === HAIR_STYLE.fletter) for (const side of [-1, 1] as const) braid(ctx, side * 7.4 * s, hy + 1.6 * s, s, hair)
+      if (style === HAIR_STYLE.langt || style === HAIR_STYLE.bob) {
         roundRect(ctx, -r - 0.6 * s, hy - 1 * s, 3 * s, 10 * s, 1.5 * s)
         ctx.fill()
         roundRect(ctx, r - 2.4 * s, hy - 1 * s, 3 * s, 10 * s, 1.5 * s)
@@ -320,9 +506,32 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
 
     // Ansikt
     const ex = 1 * s
+    if (st.beard) {
+      ctx.fillStyle = hair
+      ctx.beginPath()
+      if (st.beard === 1) {
+        ctx.arc(0, hy, r * 0.99, Math.PI * 0.08, Math.PI * 0.92)
+        ctx.quadraticCurveTo(0, hy + 1 * s, r * 0.95, hy + 1.6 * s)
+      } else {
+        ctx.moveTo(-r * 0.98, hy + 0.6 * s)
+        ctx.quadraticCurveTo(-r * 0.95, hy + 9.6 * s, 0, hy + 11 * s)
+        ctx.quadraticCurveTo(r * 0.95, hy + 9.6 * s, r * 0.98, hy + 0.6 * s)
+        ctx.quadraticCurveTo(0, hy + 3.4 * s, -r * 0.98, hy + 0.6 * s)
+      }
+      ctx.fill()
+    }
     ctx.fillStyle = '#1C2526'
     const blink = Math.sin(p.time * 0.9 + p.phase * 3) > 0.985
-    if (p.tired || blink) {
+    if (p.happy) {
+      ctx.strokeStyle = '#1C2526'
+      ctx.lineWidth = 0.8 * s
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.arc(ex - 2.5 * s, hy + 0.5 * s, 1.2 * s, Math.PI * 0.1, Math.PI * 0.9)
+      ctx.moveTo(ex + 3.9 * s, hy + 0.9 * s)
+      ctx.arc(ex + 2.7 * s, hy + 0.5 * s, 1.2 * s, Math.PI * 0.1, Math.PI * 0.9)
+      ctx.stroke()
+    } else if (p.tired || blink) {
       ctx.fillRect(ex - 3.6 * s, hy + 0.6 * s, 2.2 * s, 0.8 * s)
       ctx.fillRect(ex + 1.6 * s, hy + 0.6 * s, 2.2 * s, 0.8 * s)
     } else {
@@ -336,7 +545,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
     ctx.arc(ex - 4.2 * s, hy + 2.8 * s, 1.4 * s, 0, Math.PI * 2)
     ctx.arc(ex + 4.4 * s, hy + 2.8 * s, 1.4 * s, 0, Math.PI * 2)
     ctx.fill()
-    ctx.strokeStyle = '#1C2526'
+    ctx.strokeStyle = st.beard ? '#F4E3D6' : '#1C2526'
     ctx.lineWidth = 0.8 * s
     ctx.lineCap = 'round'
     ctx.beginPath()
@@ -359,6 +568,22 @@ export function drawFigure(ctx: CanvasRenderingContext2D, v: View, st: FigureSty
       ctx.stroke()
     }
   }
+
+  if (st.accessory === 3 && !p.away) {
+    // Katteøyne
+    ctx.strokeStyle = '#7E2B37'
+    ctx.lineWidth = 0.9 * s
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    for (const [cx, dir] of [[-1.5, -1], [3.7, 1]] as const) {
+      ctx.moveTo((cx - 1.8 * dir) * s, hy - 0.6 * s)
+      ctx.lineTo((cx + 2.6 * dir) * s, hy - 1.8 * s)
+      ctx.quadraticCurveTo((cx + 2.2 * dir) * s, hy + 2.8 * s, cx * s, hy + 2.6 * s)
+      ctx.quadraticCurveTo((cx - 1.9 * dir) * s, hy + 2.4 * s, (cx - 1.8 * dir) * s, hy - 0.6 * s)
+    }
+    ctx.stroke()
+  }
+  if (st.extra && st.extra !== 'ingen') drawExtra(ctx, s, st.extra, hy, bodyTop, p.away)
 
   // Sixpence på den som har tatt på seg jakka for å gå ut
   if (st.garment === 'jakke' && st.elderly) {

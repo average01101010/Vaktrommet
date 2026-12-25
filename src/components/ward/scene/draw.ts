@@ -13,6 +13,8 @@ export interface SceneInput {
   /** Animasjonstid i sekunder. */
   time: number
   upgrades: UpgradeLevels
+  /** Arbeidstøyet, se data/wardrobe.ts. */
+  uniform?: string
   wardType: WardTypeId
   /** Pasientdørene som vises (følger sengetallet). */
   doors: DoorSlot[]
@@ -1468,7 +1470,7 @@ function collectObjects(ctx: CanvasRenderingContext2D, v: View, input: SceneInpu
     add(walkerDepth(graph, a), () => {
       const [x, y] = walkerPoint(a)
       const [sx, sy] = P(v, x, y, a.lift)
-      drawFigure(ctx, v, styleFor(a.look), agentPose(a, sx, sy, t))
+      drawFigure(ctx, v, styleFor(a.look, input.uniform), agentPose(a, sx, sy, t))
     })
   }
   for (const r of input.residents) {

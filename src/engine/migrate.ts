@@ -1,3 +1,6 @@
+import { UNIFORM_BY_ID, wardrobeItem, wardrobeKey } from '@/data/wardrobe'
+import { repairCare, repairCat } from './care'
+import { ownsWardrobe, repairLook } from './wardrobe'
 import { BALANCE, SHIFT_ORDER } from '@/data/balance'
 import { ABSENCES } from '@/data/absence'
 import { DILEMMA_BY_ID } from '@/data/dilemmas'
@@ -168,6 +171,10 @@ export function migrateGameState(raw: unknown, nowMs: number): GameState {
     if (isObject(savedHome.storage)) d.home.storage = { ...savedHome.storage } as Record<string, number>
     if (Array.isArray(savedHome.surfaces)) d.home.surfaces = savedHome.surfaces.filter((s): s is string => typeof s === 'string')
     repairHome(d.home)
+    d.home.me = repairLook(savedHome.me)
+    d.home.cat = repairCat(savedHome.cat)
+    if (Array.isArray(savedHome.wardrobe)) d.home.wardrobe = [...new Set(savedHome.wardrobe.filter((k): k is string => typeof k === 'string' && Boolean(wardrobeItem(k))))]
+    if (typeof savedHome.uniform === 'string' && savedHome.uniform in UNIFORM_BY_ID && ownsWardrobe(d, wardrobeKey('uniform', savedHome.uniform))) d.home.uniform = savedHome.uniform
   }
   syncRooms(d, bedsFor(modifiersFor(d)))
 
@@ -183,6 +190,7 @@ export function migrateGameState(raw: unknown, nowMs: number): GameState {
   }
 
   settleStoryResidents(d)
+  d.care = repairCare(raw.care)
 
   // ---- v9: oppstartssjekklista er for nye spillere. Den som alt har spilt, slipper den. ----
   if (fromVersion < 9) {

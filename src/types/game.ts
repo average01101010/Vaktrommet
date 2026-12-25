@@ -4,7 +4,7 @@ import type { InspectionState, PlayerProfile, QualityStats } from './leaderboard
 import type { PrestigeState, Resident, WardTypeId } from './residents'
 import type { Roster, RosterGap, ShiftAccumulator, ShiftId, ShiftReport } from './roster'
 import type { StaffId, StaffMember } from './staff'
-import type { HomeState, StoryId, StoryProgress } from './home'
+import type { CareState, HomeState, StoryId, StoryProgress } from './home'
 import type { HouseLevels } from './house'
 import type { UpgradeLevels } from './upgrades'
 
@@ -143,6 +143,8 @@ export interface GameState {
   house: HouseLevels
   /** Rommene og møblene. */
   home: HomeState
+  /** Små stunder med beboerne, og hjertene de gir. */
+  care: CareState
   /** Hvor langt man er kommet i historien til hver hovedperson. */
   stories: Record<StoryId, StoryProgress>
   /** Høyeste oppnådde avdelingsnivå (0–5). */

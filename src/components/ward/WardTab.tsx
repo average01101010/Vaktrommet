@@ -30,6 +30,15 @@ import { WardMap } from './WardMap'
 import { RoomSheet } from './RoomSheet'
 import { RoomStudio } from './RoomStudio'
 import { StoryCard } from './StoryCard'
+import { careTaskIn, catWaiting } from '@/engine/care'
+import type { CareTask } from '@/types'
+import { CareStudio } from '../home/CareStudio'
+import { CatCard, CatSheet } from '../home/CatSheet'
+import { GiftSheet } from '../home/GiftSheet'
+import { HomeDock } from '../home/HomeDock'
+import { MeStudio } from '../home/MeStudio'
+import { playerStyle } from './scene/playerStyle'
+import { bedRoomId } from './plan/floorPlan'
 import type { PlanRoom } from './plan/floorPlan'
 
 const SHIFT_ICON: Record<ShiftId, IconName> = { dag: 'sol', aften: 'kveld', natt: 'mane' }
@@ -68,6 +77,15 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   const [studio, setStudio] = useState<number | null>(null)
   const [room, setRoom] = useState<PlanRoom | null>(null)
   const [followed, setFollowed] = useState<string | null>(null)
+  /** Den lille stunden man er i gang med. */
+  const [care, setCare] = useState<CareTask | null>(null)
+  const [overlay, setOverlay] = useState<'meg' | 'gave' | 'katt' | null>(null)
+  // Et trykk på et rom der noen vil ha en stund, går rett dit. Hovedpersonens hjerte går foran.
+  const openRoom = (r: PlanRoom) => {
+    const task = r.bed && !heartRooms.includes(r.bed) ? careTaskIn(game, r.bed) : null
+    if (task) setCare(task)
+    else setRoom(r)
+  }
   const openStatus = avvikCheckStatus(game.ward.openAvvik)
   const closeCost = avvikCloseCost(game)
   const fagboker = WARD_TYPE_ORDER.filter((id) => (game.prestige.fagboker[id] ?? 0) > 0)
@@ -105,6 +123,21 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   const heartRooms = useMemo(
     () => STORY_ORDER.filter((id) => storyPhase(game, id) === 'ny' || chapterWishMet(game, id)).map((id) => STORIES[id].room),
     [game.stories, game.minute, game.home.rooms],
+  )
+  const careRooms = useMemo(
+    () => game.care.tasks.flatMap((t) => game.residents.filter((r) => r.id === t.residentId).map((r) => ({ room: r.room, kind: t.kind }))),
+    [game.care.tasks, game.residents],
+  )
+  const visitingBed = studio ?? (care ? game.residents.find((r) => r.id === care.residentId)?.room : null) ?? null
+  const look = useMemo(
+    () => ({
+      uniform: game.home.uniform,
+      me: playerStyle(game.home.me),
+      visiting: visitingBed ? bedRoomId(visitingBed) : null,
+      cat: game.home.cat,
+      groomed: game.care.groomed,
+    }),
+    [game.home.uniform, game.home.me, game.home.cat, game.care.groomed, visitingBed],
   )
   const followedName = followed
     ? followed.startsWith('b')
@@ -145,11 +178,14 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               avgStress={avgStress}
               flaggedRooms={flaggedRooms}
               heartRooms={heartRooms}
+              care={careRooms}
+              look={look}
+              onCat={() => setOverlay('katt')}
               rooms={game.home.rooms}
               notes={game.dilemmas.active.length}
               selected={room?.id ?? null}
               followed={followedName ? followed : null}
-              onRoom={setRoom}
+              onRoom={openRoom}
               onStopFollow={() => setFollowed(null)}
             />
           ) : (
@@ -164,6 +200,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               coverage={ev.coverage}
               avgStress={avgStress}
               thanksActive={ev.thanksBoost}
+              uniform={game.home.uniform}
               notes={notes}
               crew={crew}
             />
@@ -217,6 +254,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               Ingen på vakt! Sett opp {SHIFTS[shift].name.toLowerCase()} i turnusen →
             </button>
           )}
+          {view === 'kart' && game.profile.onboarded && <HomeDock onMe={() => setOverlay('meg')} onGift={() => setOverlay('gave')} />}
           {/* Framdrift i vakta */}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-papir/95 to-papir/0 px-3 pt-5 pb-2">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blekk/10">
@@ -227,6 +265,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
         </div>
 
         <StoryCard onOpen={setStudio} className="lg:hidden" />
+        {catWaiting(game) && <CatCard onOpen={() => setOverlay('katt')} className="lg:hidden" />}
         <OnboardingCard onNavigate={goTo} className="lg:hidden" />
 
         {/* ---- Nøkkeltall ---- */}
@@ -318,6 +357,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
 
       <div className="min-w-0 space-y-4">
         <StoryCard onOpen={setStudio} className="max-lg:hidden" />
+        {catWaiting(game) && <CatCard onOpen={() => setOverlay('katt')} className="max-lg:hidden" />}
         <OnboardingCard onNavigate={goTo} className="hidden lg:block" />
 
         <MorgenkaffeCard />
@@ -407,6 +447,17 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           }}
         />
       )}
+      {care && (
+        <CareStudio
+          key={care.id}
+          task={care}
+          onClose={() => setCare(null)}
+          onNext={setCare}
+        />
+      )}
+      {overlay === 'meg' && <MeStudio onClose={() => setOverlay(null)} />}
+      {overlay === 'katt' && <CatSheet onClose={() => setOverlay(null)} />}
+      {overlay === 'gave' && <GiftSheet onClose={() => setOverlay(null)} onFurnish={() => { setOverlay(null); setStudio(1) }} onDress={() => setOverlay('meg')} />}
       <RoomSheet
         room={room}
         onClose={() => setRoom(null)}

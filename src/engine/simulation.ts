@@ -30,6 +30,7 @@ import { postDueFollowUps, spawnDilemma } from './dilemmas'
 import { maxSkillLevelFor, modifiersFor, offlineCapHours, slotsFor, tierFor } from './modifiers'
 import { computeDemand, syncResidents } from './residents'
 import { defaultHome, defaultStories, settleStoryResidents } from './rooms'
+import { defaultCare, stepCare } from './care'
 import { pick, randInt, seedFrom } from './rng'
 import { starterStaff } from './staffFactory'
 import { hourlyAbsence } from './absence'
@@ -138,6 +139,7 @@ export function createInitialState(nowMs: number, seed: number = nowMs): GameSta
     upgrades: emptyUpgradeLevels(),
     house: emptyHouse(),
     home: defaultHome(),
+    care: defaultCare(),
     stories: defaultStories(),
     tier: 0,
     dilemmas: {
@@ -365,6 +367,7 @@ function step(d: GameState, ctx: SimContext): void {
   acc.focusSum += (focus / insp.focus.length) * h
 
   d.minute += dt
+  stepCare(d)
 
   if (d.minute % MIN_PER_HOUR === 0) hourly(d, ev, ctx)
   if (d.minute % MIN_PER_SHIFT === 0) endShift(d, totals)

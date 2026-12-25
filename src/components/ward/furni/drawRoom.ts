@@ -2,6 +2,7 @@ import { applyLighting, drawPendants } from '../plan/drawPlan'
 import { FLOOR_BY_ID, WALL_BY_ID, type FloorId, type WallId } from '@/furni/surfaces'
 import { BATH, drawBath } from '../plan/bath'
 import { box, C, darken, drawPicture, drawWindow, onFloor, onPlaneX, onPlaneY, P, poly, quad, roundRect, Scene, T, WALL_H, type Ctx } from '../plan/planKit'
+import { drawCat } from '../scene/cat'
 import { drawFigure, type FigureStyle } from '../scene/character'
 import { lighting } from '../scene/draw'
 import type { View } from '../scene/iso'
@@ -10,6 +11,7 @@ import { emitFurni, LIFT } from './render'
 import { surfaceDeco } from './surfaces'
 import type { RoomResident } from './resident'
 import { tilesOf, type Defs, type RoomShape } from '@/furni/grid'
+import type { CatState } from '@/types'
 import { TILE, type FurniDef, type Placement, type Rot, type V2 } from '@/furni/types'
 
 /**
@@ -38,6 +40,15 @@ export interface RoomDrawState {
   editing: boolean
   resident: RoomResident | null
   style: FigureStyle
+  /** Spilleren selv, når hun er på rommet. */
+  me?: { figure: RoomResident; style: FigureStyle } | null
+  cat?: { figure: RoomResident; cat: Pick<CatState, 'coat' | 'collar'>; happy?: boolean } | null
+  /** Hvem hjertene stiger fra, når det ikke er beboeren. */
+  joyAt?: RoomResident
+  /** Zoomer inn på et punkt i rommet: `k` er forstørrelsen, `at` hvor på skjermen (0–1). */
+  focus?: { x: number; y: number; z: number; k: number; at: V2 }
+  /** Beboeren koser seg og lukker øynene. */
+  happy?: boolean
   /** Fyret på Skarvøya svarer om natta. */
   beacon: boolean
   /** Sekunder siden noen begynte å signalisere med lampa: på og av tre ganger. */
@@ -249,7 +260,7 @@ function highlightTiles(sc: Scene, tiles: V2[], fill: string, stroke: string): v
   }
 }
 
-function addResident(sc: Scene, r: RoomResident, style: FigureStyle, time: number): void {
+function addResident(sc: Scene, r: RoomResident, style: FigureStyle, time: number, happy = false): void {
   const { ctx, v } = sc
   if (r.pose === 'ligger') {
     const hx = r.x + r.head[0] * 0.78
@@ -287,11 +298,26 @@ function addResident(sc: Scene, r: RoomResident, style: FigureStyle, time: numbe
       time,
       alpha: 1,
       tired: false,
+      happy,
       hurry: 0,
       carry: null,
       aid: null,
       anim: null,
     })
+  })
+}
+
+/** Katten finner seg til rette der det er mykt. */
+function addCat(sc: Scene, r: RoomResident, cat: Pick<CatState, 'coat' | 'collar'>, time: number, happy = false): void {
+  const { ctx, v } = sc
+  const lying = r.pose === 'ligger'
+  const asleep = lying || r.pose === 'sitter'
+  // I senga legger den seg i fotenden
+  const x = r.x - (lying ? r.head[0] * 0.5 : 0)
+  const y = r.y - (lying ? r.head[1] * 0.5 : 0)
+  sc.add(x + y + r.z * LIFT + (asleep ? 0.32 : 0.02), () => {
+    const [sx, sy] = P(v, x, y, r.z)
+    drawCat(ctx, v.s, cat, { sx, sy, flip: r.flip, walking: r.pose === 'gaar', asleep, phase: r.phase, time, happy })
   })
 }
 
@@ -319,6 +345,16 @@ function drawJoy(ctx: Ctx, v: View, r: RoomResident, t: number): void {
 
 export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, st: RoomDrawState, light: HTMLCanvasElement, lctx: Ctx): View {
   const v = roomView(st.room, width, height)
+  if (st.focus && st.focus.k > 1) {
+    const f = st.focus
+    const from = P(v, f.x, f.y, f.z)
+    Object.assign(v, { tw: v.tw * f.k, th: v.th * f.k, zh: v.zh * f.k, s: v.s * f.k })
+    const [px, py] = P(v, f.x, f.y, f.z)
+    // Punktet glir fra der det er, til der det skal ligge på skjermen.
+    const t = Math.min(1, f.k - 1)
+    v.ox += from[0] + (f.at[0] * width - from[0]) * t - px
+    v.oy += from[1] + (f.at[1] * height - from[1]) * t - py
+  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, width, height)
   ctx.lineJoin = 'round'
@@ -358,7 +394,9 @@ export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, s
     emitFurni(sc, def, p.x * TILE, p.y * TILE, p.rot, { alpha })
   }
   if (held && heldDef) emitFurni(sc, heldDef, held.x * TILE, held.y * TILE, held.rot, { alpha: 0.82 })
-  if (r) addResident(sc, r, st.style, st.time)
+  if (r) addResident(sc, r, st.style, st.time, st.happy)
+  if (st.me) addResident(sc, st.me.figure, st.me.style, st.time)
+  if (st.cat) addCat(sc, st.cat.figure, st.cat.cat, st.time, st.cat.happy)
   // Eskene står innenfor døra til de er pakket ut
   const [bx, by] = st.bed % 2 === 1 ? [2 * TILE + 0.02, 4 * TILE - 0.3] : [2 * TILE, TILE * 0.4]
   for (const [def, dx, dy] of ESKER.slice(0, st.boxes)) emitFurni(sc, def, bx + dx, by + dy, 0)
@@ -373,6 +411,7 @@ export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, s
   sc.flush()
   drawPendants(sc)
   applyLighting(sc, light, lctx)
-  if (r && st.joy !== null) drawJoy(ctx, v, r, st.joy)
+  const glad = st.joyAt ?? r
+  if (glad && st.joy !== null) drawJoy(ctx, v, glad, st.joy)
   return v
 }

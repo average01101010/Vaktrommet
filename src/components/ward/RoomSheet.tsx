@@ -4,6 +4,7 @@ import { PROFESSIONS } from '@/data/professions'
 import { RESIDENT_PROFILES } from '@/data/residents'
 import { meetingCooldown } from '@/engine/actions'
 import { avvikCheckStatus } from '@/engine/avvik'
+import { memoriesOf } from '@/engine/care'
 import { renderDilemma } from '@/engine/dilemmas'
 import { dayNumber, gameMinutesToRealMs, MIN_PER_DAY, minuteOfDay } from '@/engine/time'
 import { cx, fmtDuration } from '@/lib/format'
@@ -79,6 +80,7 @@ export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onFurnish, 
     const profile = RESIDENT_PROFILES[resident.profile]
     const story = resident.story ? STORIES[resident.story] : null
     const memories = story ? story.chapters.slice(0, game.stories[story.id].done.length).map((c) => c.memory) : []
+    const told = story ? [] : memoriesOf(resident.id, game.care.bonds[resident.id] ?? 0)
     const daysIn = Math.max(1, Math.floor((game.minute - resident.admittedAt) / MIN_PER_DAY) + 1)
     const daysLeft = Math.max(0, Math.ceil((resident.dischargeAt - game.minute) / MIN_PER_DAY))
     const cases = game.dilemmas.active.filter((a) => a.subject?.residentId === resident.id)
@@ -105,6 +107,18 @@ export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onFurnish, 
                 <li key={m.title}>
                   <div className="hand text-[20px] leading-tight font-bold">{m.title}</div>
                   <p className="text-[12.5px] leading-snug text-blekk-2">{m.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {told.length > 0 && (
+          <div className="mt-3 rounded-2xl bg-[#FBF1E6] px-4 py-3">
+            <div className="etikett text-[#C2566A]">{resident.name} har fortalt deg</div>
+            <ul className="mt-1 space-y-1.5">
+              {told.map((m) => (
+                <li key={m} className="hand text-[19px] leading-tight font-bold">
+                  {m}
                 </li>
               ))}
             </ul>

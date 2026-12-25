@@ -22,7 +22,7 @@ export type CarryItem =
 
 export type Anim = 'svimmel' | 'sprett' | 'vask' | 'barre' | 'uro'
 export type Aid = 'rullator' | 'prekestol' | 'rullestol'
-export type Garment = 'cardigan' | 'jakke' | 'kaape' | 'hettegenser'
+export type Garment = 'cardigan' | 'jakke' | 'kaape' | 'hettegenser' | 'kjole' | 'frakk' | 'seler' | 'bunad'
 
 type Node = [number, number]
 

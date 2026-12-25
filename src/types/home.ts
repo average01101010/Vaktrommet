@@ -8,6 +8,68 @@ export interface HomeState {
   storage: Record<string, number>
   /** Maling, tapet og gulv som er låst opp. */
   surfaces: string[]
+  /** Spilleren selv, eller `null` før figuren er laget. */
+  me: PlayerLook | null
+  /** Arbeidstøyet på avdelingen (se data/wardrobe.ts). */
+  uniform: string
+  /** Klær, pynt og arbeidstøy som er kjøpt. */
+  wardrobe: string[]
+  /** Avdelingskatten, når den har flyttet inn. */
+  cat: CatState | null
+}
+
+/** Slik spilleren har laget seg selv. Tallene er plasser i fargelistene. */
+export interface PlayerLook {
+  /** Fornavnet beboerne bruker. Lagres bare på enheten. */
+  name: string
+  skin: number
+  hair: number
+  hairStyle: number
+  glasses: number
+  beard: number
+  /** Plagg-ID, se data/wardrobe.ts. */
+  wear: string
+  /** Fargen på plagget og på buksa. */
+  color: number
+  trousers: number
+  /** Pynt-ID, se data/wardrobe.ts. */
+  extra: string
+}
+
+export interface CatState {
+  name: string
+  coat: number
+  /** Pynt-ID til katten. */
+  collar: string
+  /** Spillminuttet katten sist ble klødd og matet. */
+  petAt: number
+  fedAt: number
+  /** Hvor mange ganger katten har kommet med noe. */
+  finds: number
+}
+
+/** Små stunder med en beboer. */
+export type CareKind = 'haar' | 'te' | 'teppe' | 'negler' | 'krem' | 'prat'
+
+export interface CareTask {
+  id: number
+  residentId: number
+  kind: CareKind
+}
+
+export interface CareState {
+  /** Alle hjerter noen gang. Teller bare oppover, og følger med til neste avdeling. */
+  hearts: number
+  /** Gaver som er pakket opp. */
+  gifts: number
+  tasks: CareTask[]
+  /** Spillminuttet neste stund dukker opp. */
+  nextAt: number
+  counter: number
+  /** Beboer-ID → hvor mange stunder dere har hatt. */
+  bonds: Record<string, number>
+  /** Beboer-ID → pynt i håret, og spillminuttet den tas ut. */
+  groomed: Record<string, { extra: string; until: number }>
 }
 
 export type StoryId = 'astrid'

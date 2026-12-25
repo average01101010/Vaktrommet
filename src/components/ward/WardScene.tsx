@@ -23,6 +23,8 @@ export interface WardSceneProps {
   avgStress: number
   /** Et takkekort fra pårørende virker akkurat nå. */
   thanksActive: boolean
+  /** Arbeidstøyet på avdelingen. */
+  uniform: string
   /** Aktive Post-it-lapper. */
   notes: SceneNote[]
   /** De som er på jobb akkurat nå. */
@@ -176,6 +178,7 @@ export function WardScene(props: WardSceneProps) {
           time: reduced ? time * 0.4 : time,
           upgrades: p.upgrades,
           wardType: p.wardType,
+        uniform: p.uniform,
           doors,
           alarms: doors.map((d) => crew.alarmState(d.index)),
           notes: p.notes,

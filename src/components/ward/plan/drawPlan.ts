@@ -1,3 +1,6 @@
+import type { CareKind } from '@/types'
+import { drawCat } from '../scene/cat'
+import { CARE_ICON } from '../scene/careIcons'
 import { drawFigure } from '../scene/character'
 import { lighting } from '../scene/draw'
 import type { View } from '../scene/iso'
@@ -33,6 +36,8 @@ export interface PlanDrawState {
   flagged: ReadonlySet<string>
   /** Rom der en hovedperson har noe å fortelle. */
   hearts: ReadonlySet<string>
+  /** Rom der noen gjerne vil ha en liten stund med deg. */
+  care: ReadonlyMap<string, CareKind>
   /** Antall lapper på korktavla. */
   notes: number
   selected: string | null
@@ -382,6 +387,24 @@ const figureDepth = (f: PlanFigure): number =>
   f.pose === 'ligger' ? f.x + f.y + (f.head[0] + f.head[1]) * HEAD_REACH + f.lift : f.x + f.y + (f.pose === 'sitter' ? f.lift : 0.03)
 
 function drawOneFigure(ctx: Ctx, v: View, f: PlanFigure, time: number): void {
+  if (f.kind === 'katt' && f.cat) {
+    const lying = f.pose === 'ligger' && !f.walking
+    const [cx, cy] = P(v, f.x, f.y, lying ? f.z : 0)
+    // Litt større enn i virkeligheten, så den er lett å få øye på.
+    drawCat(ctx, v.s * 1.25, f.cat, { sx: cx, sy: cy, flip: f.flip, walking: f.walking, asleep: lying, phase: f.phase, time })
+    return
+  }
+  if (f.kind === 'meg') {
+    // En myk ring på gulvet, så man alltid finner seg selv
+    const [mx, my] = P(v, f.x, f.y, 0)
+    ctx.beginPath()
+    ctx.ellipse(mx, my, v.tw * 0.36, v.tw * 0.18, 0, 0, Math.PI * 2)
+    ctx.fillStyle = 'rgba(79,174,123,0.3)'
+    ctx.fill()
+    ctx.strokeStyle = 'rgba(255,253,248,0.95)'
+    ctx.lineWidth = Math.max(1.2, v.tw * 0.045)
+    ctx.stroke()
+  }
   if (f.pose === 'ligger') {
     // Under dyna: en kul i senga og hodet på puta.
     const [hx, hy] = P(v, f.x + f.head[0] * HEAD_REACH, f.y + f.head[1] * HEAD_REACH, f.z + 0.06)
@@ -550,6 +573,49 @@ function drawHeart(ctx: Ctx, v: View, x: number, y: number): void {
   ctx.restore()
 }
 
+/** Hvor bobla over et rom henger. Brukes også når man trykker på den. */
+export function bubbleAt(v: View, r: PlanRoom, time = 0): Pt {
+  return P(v, r.x + r.w / 2, r.y + r.h / 2, 1.95 + Math.sin(time * 2.2 + r.x) * 0.07) as Pt
+}
+
+const carePaths = new Map<CareKind, { line: Path2D; fill: Path2D | null }>()
+
+/** En rund boble med det beboeren har lyst på. */
+function drawCareBubble(ctx: Ctx, v: View, x: number, y: number, kind: CareKind): void {
+  const icon = CARE_ICON[kind]
+  let paths = carePaths.get(kind)
+  if (!paths) carePaths.set(kind, (paths = { line: new Path2D(icon.d), fill: icon.fill ? new Path2D(icon.fill) : null }))
+  const r = Math.max(13, Math.min(23, v.tw * 0.42))
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.fillStyle = 'rgba(28,37,38,0.2)'
+  ctx.beginPath()
+  ctx.arc(1.5, 2.5, r, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#FFFDF8'
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.moveTo(-r * 0.32, r * 0.86)
+  ctx.lineTo(0, r * 1.42)
+  ctx.lineTo(r * 0.32, r * 0.86)
+  ctx.fill()
+  const k = (r * 1.42) / 24
+  ctx.scale(k, k)
+  ctx.translate(-12, -12)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 1.9
+  if (paths.fill) {
+    ctx.globalAlpha = 0.28
+    ctx.fillStyle = icon.color
+    ctx.fill(paths.fill)
+    ctx.globalAlpha = 1
+  }
+  ctx.strokeStyle = icon.color
+  ctx.stroke(paths.line)
+  ctx.restore()
+}
+
 /** Ringesnorer og lapper: det spilleren skal legge merke til, tegnet oppå alt annet. */
 function drawSignals(sc: Scene, st: PlanDrawState): void {
   const { ctx, v } = sc
@@ -582,7 +648,9 @@ function drawSignals(sc: Scene, st: PlanDrawState): void {
       ctx.fillStyle = `rgb(${col})`
       ctx.fill()
     }
-    if (st.hearts.has(r.id)) drawHeart(ctx, v, ...P(v, r.x + r.w / 2, r.y + r.h / 2, 1.95 + Math.sin(st.time * 2.2) * 0.08))
+    const care = st.care.get(r.id)
+    if (st.hearts.has(r.id)) drawHeart(ctx, v, ...bubbleAt(v, r, st.time))
+    else if (care) drawCareBubble(ctx, v, ...bubbleAt(v, r, st.time), care)
     else if (st.flagged.has(r.id)) {
       const [px, py] = P(v, r.x + r.w / 2, r.y + r.h / 2, 1.7 + Math.sin(st.time * 2.4) * 0.07)
       const s = Math.max(15, v.tw * 0.6)

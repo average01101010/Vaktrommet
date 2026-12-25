@@ -20,10 +20,11 @@ import { Amount, CupPrice } from '../ui/bits'
 import { Icon } from '../ui/Icon'
 import { drawRoom, floorPoint, screenBox, type HeldFurni } from './furni/drawRoom'
 import { RoomResident } from './furni/resident'
-import { surfaceDeco } from './furni/surfaces'
+import { swatchURL } from './furni/swatch'
 import { thumbURL } from './furni/thumb'
 import { residentStyleFor } from './plan/planAgents'
 import type { View } from './scene/iso'
+import { playerStyle } from './scene/playerStyle'
 import { STORY_STYLES } from './scene/storyStyles'
 import { StoryTalk } from './StoryTalk'
 
@@ -35,23 +36,6 @@ interface TalkState {
   kind: 'intro' | 'reaksjon'
   chapter: StoryChapter
   reward: Reward | null
-}
-
-const swatches = new Map<string, string>()
-
-/** Prøvelapp av maling, tapet eller gulv. */
-function swatchURL(def: SurfaceDef<string>): string {
-  const known = swatches.get(def.id)
-  if (known) return known
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 132
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return ''
-  ctx.scale(1.2, 1.2)
-  surfaceDeco(def)(ctx, 110, 110)
-  const url = canvas.toDataURL('image/png')
-  swatches.set(def.id, url)
-  return url
 }
 
 /** Pris i kroner eller kaffekopper. */
@@ -102,10 +86,15 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
   const joyAt = useRef<number | null>(null)
   const signalAt = useRef<number | null>(null)
 
+  const groomed = resident ? game.care.groomed[resident.id]?.extra : undefined
   const style = useMemo(() => {
-    if (storyId) return STORY_STYLES[storyId]
-    return resident ? residentStyleFor({ id: resident.id, name: resident.name, room: bed, profile: resident.profile }, game.wardType) : STORY_STYLES.astrid
-  }, [storyId, resident, bed, game.wardType])
+    const base = storyId
+      ? STORY_STYLES[storyId]
+      : resident
+        ? residentStyleFor({ id: resident.id, name: resident.name, room: bed, profile: resident.profile }, game.wardType)
+        : STORY_STYLES.astrid
+    return groomed ? { ...base, extra: groomed } : base
+  }, [storyId, resident, bed, game.wardType, groomed])
   const beacon = storyId === 'astrid' && game.stories.astrid.done.length >= STORIES.astrid.chapters.length
 
   const boxes = storyId ? STORIES[storyId].chapters.filter((c, i) => i >= game.stories[storyId].chapter && c.brings).length : 0
@@ -125,8 +114,10 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
   const check = useMemo(() => checkRoom(shape, placements, FURNI), [shape, placements])
   const wishDone = chapter ? wishMet(chapter.wish, shape, placements) : false
 
-  const live = useRef({ design, held, night, style, beacon, talk, boxes, minute: game.minute })
-  live.current = { design, held, night, style, beacon, talk, boxes, minute: game.minute }
+  const me = useMemo(() => playerStyle(game.home.me), [game.home.me])
+  const now = { design, held, night, style, beacon, talk, boxes, me, cat: game.home.cat, minute: game.minute }
+  const live = useRef(now)
+  live.current = now
   const viewRef = useRef<View | null>(null)
   const residentRef = useRef<RoomResident | null>(null)
   const hasResident = Boolean(resident)
@@ -151,6 +142,12 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
     const lctx = lightCanvas.getContext('2d')!
     const figure = new RoomResident(shape)
     residentRef.current = figure
+    // Du står innenfor døra og går dit du trykker. Katten finner på sitt.
+    const you = new RoomResident(shape)
+    you.hold = true
+    you.speed = 1.6
+    const cat = new RoomResident(shape)
+    cat.speed = 1.15
     if (import.meta.env.DEV) Object.assign(window, { __vaktrommetRoom: { resident: figure } })
 
     let w = 1
@@ -210,7 +207,13 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
       const p = at(e)
       if (!s.held) {
         const hit = pick(p.x, p.y)
-        if (!hit) return
+        if (!hit) {
+          const v = viewRef.current
+          if (!v) return
+          const [wx, wy] = floorPoint(v, p.x, p.y)
+          you.walkTo([Math.floor(wx / TILE), Math.floor(wy / TILE)], s.design.placements, FURNI)
+          return
+        }
         setHeld(settleRef.current({ id: hit.id, x: hit.x, y: hit.y, rot: hit.rot, uid: hit.uid }))
         setNote(null)
         sound.play('tap')
@@ -243,6 +246,12 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
       // Møbelet man holder teller ikke som hinder før det er satt ned.
       const solid = s.held?.uid ? s.design.placements.filter((p) => p.uid !== s.held!.uid) : s.design.placements
       figure.hold = s.talk !== null
+      // Du går litt inn i rommet, og unna der beboeren står.
+      if (time > 0.4 && time - dt <= 0.4) you.walkTo([2, bed % 2 === 1 ? 4 : 1], solid, FURNI) || you.walkTo([1, bed % 2 === 1 ? 4 : 1], solid, FURNI)
+      you.update(dt, solid, FURNI)
+      cat.avoid = figure.target
+      figure.avoid = cat.pose === 'gaar' ? null : cat.target
+      if (s.cat) cat.update(dt, solid, FURNI)
       if (hasResident) figure.update(dt, solid, FURNI)
       const joy = joyAt.current === null ? null : (now - joyAt.current) / 1000
       viewRef.current = drawRoom(
@@ -261,6 +270,8 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
           editing: s.talk === null,
           resident: hasResident ? figure : null,
           style: s.style,
+          me: { figure: you, style: s.me },
+          cat: s.cat ? { figure: cat, cat: s.cat } : null,
           beacon: s.beacon,
           boxes: s.talk?.kind === 'intro' ? s.boxes : 0,
           joy: joy !== null && joy < 6 ? joy : null,
