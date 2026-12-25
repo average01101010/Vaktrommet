@@ -22,16 +22,30 @@ const js = read('.js').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\
 
 // Tilpasninger for innebygd visning: siden får topp-/bunnmarg fra verten.
 const hostCss = `
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .toppfelt{top:env(safe-area-inset-top,0px);padding-top:0}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:45;background:#1e4d40}
 `
 
-const html = `<title>Vaktrommet</title>
+const about =
+  'Vaktrommet er et rolig nettspill der du leder en avdeling på et norsk sykehjem. Du innreder rommene til beboerne, blir kjent med dem, setter opp turnus og bygger huset videre. Avdelingen vises på skrå ovenfra som et dukkehus, i varme farger. Et idle- og innredningsspill på norsk.'
+
+const html = `<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vaktrommet</title>
+<meta name="claude:search" content="${about}">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#1E4D40">
 <style>${css}${hostCss}</style>
+</head>
+<body>
 <div id="root"></div>
 <script>${js}</script>
+</body>
+</html>
 `
 mkdirSync(dirname(out), { recursive: true })
 writeFileSync(out, html)
