@@ -10,7 +10,7 @@ import { finishRoomWish, giftsWaiting, roomWishIn, roomWishMet, WISH_HEARTS } fr
 import { buyFurni, chapterWishMet, finishChapter, furnishRoom, startChapter } from './home'
 import { migrateGameState } from './migrate'
 import { upcomingNotifications } from './notifications'
-import { storyPhase, storyUnlocked, waitsFor, wishMet } from './rooms'
+import { storyPhase, storyUnlocked, waitsFor, wishMet, wishTarget } from './rooms'
 import { createInitialState, simulate } from './simulation'
 
 const T0 = Date.UTC(2026, 11, 25, 8)
@@ -23,7 +23,7 @@ const ok = <T,>(r: ({ ok: true; state: GameState } & T) | { ok: false; reason: s
 /** Prøver seg fram til tingene står slik ønsket er, og rommet fortsatt virker. */
 function solve(shape: RoomShape, ids: string[], wish: Wish): Placement[] | null {
   const put = (i: number, placed: Placement[]): Placement[] | null => {
-    if (i === ids.length) return wishMet(wish, shape, placed) && checkRoom(shape, placed, FURNI).ok ? placed : null
+    if (i === ids.length) return wishMet(wish, shape, placed) && wishTarget(wish, shape, placed)?.reachable && checkRoom(shape, placed, FURNI).ok ? placed : null
     const def = FURNI[ids[i]]
     for (let rot = 0 as Rot; rot < 4; rot++)
       for (let y = 0; y < shape.rows; y++)
@@ -189,5 +189,21 @@ describe('ønsker fra de andre beboerne', () => {
     const gone = JSON.parse(JSON.stringify(s)) as GameState
     gone.residents = gone.residents.filter((r) => r.id !== s.care.wish!.residentId)
     expect(simulate(gone, 15).state.care.wish?.residentId).not.toBe(s.care.wish!.residentId)
+  })
+})
+
+describe('et ønske gjelder først når noen kommer fram', () => {
+  const wish = STORIES.grete.chapters[4].wish
+  const shape = roomShapeFor(3)
+  const put = (uid: number, id: string, x: number, y: number, rot: Rot = 0): Placement => ({ uid, id, x, y, rot })
+  it('velger helst en ting som kan nås', () => {
+    const open = solve(shape, ['kommunal.seng', 'astrid.gyngestol', 'kommunal.stol'], wish)!
+    expect(wishTarget(wish, shape, open)).toMatchObject({ reachable: true, item: { id: 'astrid.gyngestol' } })
+    expect(wishTarget(wish, shape, [])).toBeNull()
+  })
+  it('sier fra når tingen er stengt inne', () => {
+    const chair = put(1, 'astrid.gyngestol', 0, 0)
+    const fence = Array.from({ length: shape.cols }, (_, x) => put(10 + x, 'felles.plante', x, 1)).concat(put(30, 'felles.plante', 1, 0))
+    expect(wishTarget({ k: 'antall', item: { id: 'astrid.gyngestol' }, n: 1 }, shape, [chair, ...fence])).toMatchObject({ reachable: false })
   })
 })

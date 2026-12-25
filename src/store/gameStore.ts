@@ -118,6 +118,8 @@ interface GameStore {
   claimShiftReport: () => boolean
   claimOnboardingReward: () => boolean
   dismissOnboarding: () => void
+  /** Hopper over den rolige starten og viser alt på avdelingen. */
+  skipCalmStart: () => void
   rotateWard: (choice: { wardType: WardTypeId; keepStaff: StaffId[]; wardName?: string }) => boolean
   /** Dagens Morgenkaffe. Returnerer belønningen, eller null hvis den alt er tatt. */
   checkInMorgenkaffe: () => Reward | null
@@ -421,6 +423,7 @@ export const useGame = create<GameStore>()(
           return r !== null
         },
         dismissOnboarding: () => void run(actions.dismissOnboarding(get().game)),
+        skipCalmStart: () => void run(actions.skipCalmStart(get().game)),
 
         checkInMorgenkaffe: () => run(actions.checkInMorgenkaffe(get().game, Date.now()), 'cup')?.reward ?? null,
         resolveAvvik: (count) => {

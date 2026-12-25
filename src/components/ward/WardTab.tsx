@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BALANCE, SHIFTS, TIERS } from '@/data/balance'
 import { WARD_TYPE_ORDER, WARD_TYPES } from '@/data/wards'
-import { avvikCloseCost, canRotate } from '@/engine/actions'
+import { avvikCloseCost, calmStart, canRotate, onboardingVisible } from '@/engine/actions'
 import { avvikCheckStatus } from '@/engine/avvik'
 import { DILEMMA_BY_ID } from '@/data/dilemmas'
 import { STORIES, STORY_ORDER } from '@/data/stories'
@@ -92,6 +92,10 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
     else if (r.bed && roomWishIn(game, r.bed)) setStudio(r.bed)
     else setRoom(r)
   }
+  /** Den første stunden: bare huset og Astrid. */
+  const calm = calmStart(game)
+  const learning = onboardingVisible(game)
+  const skipCalm = useGame((s) => s.skipCalmStart)
   const openStatus = avvikCheckStatus(game.ward.openAvvik)
   const closeCost = avvikCloseCost(game)
   const fagboker = WARD_TYPE_ORDER.filter((id) => (game.prestige.fagboker[id] ?? 0) > 0)
@@ -240,7 +244,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
             </div>
           </div>
           <div className="absolute top-11 left-2.5 flex flex-col items-start gap-1.5 sm:top-12 sm:left-3">
-            <div className="flex rounded-full bg-papir/92 p-0.5 text-[11.5px] font-extrabold shadow-kort backdrop-blur" role="tablist" aria-label="Visning">
+            <div className={cx('flex rounded-full bg-papir/92 p-0.5 text-[11.5px] font-extrabold shadow-kort backdrop-blur', calm && 'hidden')} role="tablist" aria-label="Visning">
               {(['kart', 'vaktrom'] as const).map((id) => (
                 <button
                   key={id}
@@ -285,8 +289,11 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
 
         <StoryCard onOpen={setStudio} className="lg:hidden" />
         {catWaiting(game) && <CatCard onOpen={() => setOverlay('katt')} className="lg:hidden" />}
-        <OnboardingCard onNavigate={goTo} className="lg:hidden" />
+        {!calm && <OnboardingCard onNavigate={goTo} className="lg:hidden" />}
+        {calm && <CalmNote onSkip={skipCalm} className="lg:hidden" />}
 
+        {!calm && (
+        <>
         {/* ---- Nøkkeltall ---- */}
         <div className="grid grid-cols-4 gap-2">
           <Stat icon="hjerte" label="Trivsel" value={`${Math.round(game.ward.trivsel)}`} unit="%" tone={game.ward.trivsel >= 60 ? 'good' : game.ward.trivsel >= 40 ? 'mid' : 'bad'}>
@@ -372,14 +379,20 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
             {ev.synergies.length === 0 && <span className="text-[12px] text-blekk-3">Ingen aktive synergier på denne vakta.</span>}
           </div>
         </div>
+        </>
+        )}
       </div>
 
       <div className="min-w-0 space-y-4">
         <StoryCard onOpen={setStudio} className="max-lg:hidden" />
         {catWaiting(game) && <CatCard onOpen={() => setOverlay('katt')} className="max-lg:hidden" />}
-        <OnboardingCard onNavigate={goTo} className="hidden lg:block" />
+        {!calm && <OnboardingCard onNavigate={goTo} className="hidden lg:block" />}
+        {calm && <CalmNote onSkip={skipCalm} className="max-lg:hidden" />}
 
-        <MorgenkaffeCard />
+        {!calm && !learning && <MorgenkaffeCard />}
+
+        {!calm && (
+        <>
 
         {/* ---- Korktavle ---- */}
         <div id="korktavla" className="scroll-mt-24">
@@ -394,6 +407,9 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           </SectionTitle>
           <CorkBoard />
         </div>
+
+        {/* Mens man lærer, kommer lappene før kaffen. */}
+        {learning && <MorgenkaffeCard />}
 
         <ThanksPanel />
 
@@ -454,6 +470,8 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
             </button>
           )}
         </div>
+        </>
+        )}
         <AvvikSheet open={showAvvik} onClose={() => setShowAvvik(false)} />
       {studio !== null && (
         <RoomStudio
@@ -492,7 +510,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
       <RotationSheet open={showRotation} onClose={() => setShowRotation(false)} />
 
         {/* ---- Logg ---- */}
-        {game.events.length > 0 && (
+        {!calm && game.events.length > 0 && (
           <div>
             <SectionTitle>Siste nytt</SectionTitle>
             <div className="kort divide-y divide-blekk/[0.06]">
@@ -512,6 +530,18 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
         )}
       </div>
     </div>
+  )
+}
+
+/** Forklarer hvorfor det er så stille, og lar de utålmodige se alt. */
+function CalmNote({ onSkip, className }: { onSkip: () => void; className?: string }) {
+  return (
+    <p className={cx('px-1 text-center text-[12.5px] leading-relaxed text-blekk-3', className)}>
+      Avdelingen går av seg selv imens. Resten av jobben får du når Astrid er på plass.{' '}
+      <button onClick={onSkip} className="font-bold text-blekk-2 underline underline-offset-2">
+        Vis alt nå
+      </button>
+    </p>
   )
 }
 

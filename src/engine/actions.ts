@@ -868,6 +868,27 @@ export const onboardingProgress = (state: GameState): number => ONBOARDING_STEPS
 /** Skal sjekklista vises? */
 export const onboardingVisible = (state: GameState): boolean => !state.onboardingClaimed && !state.onboarding.dismissed
 
+/**
+ * Den første stunden handler bare om å ta imot Astrid. Nøkkeltall, lapper og
+ * lister kommer når hun er på plass, eller så snart spilleren gjør noe annet.
+ */
+export const calmStart = (state: GameState): boolean =>
+  state.prestige.rotations === 0 &&
+  state.stories.astrid.chapter === 0 &&
+  state.shift.last === null &&
+  state.residents.some((r) => r.story === 'astrid') &&
+  onboardingVisible(state) &&
+  !state.onboarding.full &&
+  onboardingProgress(state) === 0
+
+/** Viser alt på avdelingen med en gang. */
+export function skipCalmStart(state: GameState): ActionResult {
+  if (!calmStart(state)) return fail('Alt vises allerede.')
+  const d = cloneState(state)
+  d.onboarding.full = true
+  return { ok: true, state: d }
+}
+
 /** Alle fire stegene er fullført: hent velkomstbonusen. */
 export function claimOnboardingReward(state: GameState): ActionResult<{ kaffekopper: number; budget: number }> {
   if (state.onboardingClaimed) return fail('Velkomstbonusen er allerede hentet.')

@@ -59,6 +59,8 @@ export interface OnboardingState {
   claimedReport: boolean
   /** Spilleren lukket sjekklista uten å fullføre. */
   dismissed: boolean
+  /** Spilleren ville se hele avdelingen før Astrid var på plass. */
+  full: boolean
 }
 
 export type OnboardingStep = 'filledShift' | 'resolvedDilemma' | 'trainedOrUpgraded' | 'claimedReport'

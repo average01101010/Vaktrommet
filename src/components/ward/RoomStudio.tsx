@@ -4,9 +4,10 @@ import { STORIES, type StoryChapter } from '@/data/stories'
 import { expectedRates } from '@/engine/actions'
 import { canPay } from '@/engine/home'
 import { roomWishIn } from '@/engine/care'
-import { storyPhase, wishMet } from '@/engine/rooms'
+import { storyPhase, wishMet, wishTarget } from '@/engine/rooms'
 import { gameMinutesToRealMs, minuteOfDay } from '@/engine/time'
 import { CATALOG, FAMILIES, FURNI } from '@/furni/catalog'
+import { standardDesign } from '@/furni/designs'
 import { footprintOf } from '@/furni/geometry'
 import { canPlace, checkRoom, firstFreeSpot, roomShapeFor } from '@/furni/grid'
 import { NOT_FOR_SALE, priceOf, surfacePrice, type Price } from '@/furni/prices'
@@ -29,6 +30,7 @@ import type { View } from './scene/iso'
 import { playerStyle } from './scene/playerStyle'
 import { STORY_STYLES } from './scene/storyStyles'
 import { StoryTalk } from './StoryTalk'
+import { BeforeAfter } from './BeforeAfter'
 
 type Panel = 'mobler' | 'vegg' | 'gulv'
 type Shelf = FurniFamily | 'lager'
@@ -85,6 +87,9 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
   const [panel, setPanel] = useState<Panel>('mobler')
   const [shelf, setShelf] = useState<Shelf>('lager')
   const [night, setNight] = useState(false)
+  /** Bildet av rommet før og etter, og om spilleren nettopp har vist det fram. */
+  const [compare, setCompare] = useState(false)
+  const [proud, setProud] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [hint, setHint] = useState(false)
   const [talk, setTalk] = useState<TalkState | null>(() =>
@@ -119,7 +124,16 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
 
   const placements = design.placements
   const check = useMemo(() => checkRoom(shape, placements, FURNI), [shape, placements])
-  const wishDone = wanted ? wishMet(wanted.wish, shape, placements) : false
+  const changed = useMemo(() => {
+    const first = standardDesign(bed)
+    const key = (d: RoomDesign) => d.wall + d.floor + d.placements.map((p) => `${p.id}${p.x}${p.y}${p.rot}`).sort().join()
+    return key(first) !== key(design)
+  }, [bed, design])
+  const goal = useMemo(() => (wanted ? wishTarget(wanted.wish, shape, placements) : null), [wanted, shape, placements])
+  const wishRight = wanted ? wishMet(wanted.wish, shape, placements) : false
+  /** Alt står der det skal, men ingen kommer fram til det. */
+  const wishStuck = wishRight && !goal?.reachable
+  const wishDone = wishRight && !wishStuck
 
   const me = useMemo(() => playerStyle(game.home.me), [game.home.me])
   const now = { design, held, night, style, beacon, talk, boxes, me, cat: game.home.cat, minute: game.minute }
@@ -396,13 +410,13 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
   }
   const show = () => {
     if (!wanted) return
-    const { item } = wanted.wish
-    const target = placements.find((p) => (item.id ? p.id === item.id : item.kind ? FURNI[p.id]?.kind === item.kind : FURNI[p.id]?.family === item.family))
+    const target = goal?.item
     if (!chapter || !storyId) {
       const r = act().finishRoomWish()
       if (!r) return
       setHeld(null)
       setThanks(r)
+      setProud(true)
       joyAt.current = performance.now() + 500
       if (target) residentRef.current?.goTo(target.uid, placements, FURNI, true)
       return
@@ -465,6 +479,15 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
             >
               <Icon name={night ? 'sol' : 'mane'} size={16} />
             </button>
+            {changed && !talk && (
+              <button
+                onClick={() => setCompare(true)}
+                className="pointer-events-auto grid h-9 w-9 place-items-center rounded-full bg-papir/95 text-blekk-2 shadow-kort backdrop-blur"
+                aria-label="Se rommet før og etter"
+              >
+                <Icon name="bilde" size={17} />
+              </button>
+            )}
           </div>
           </div>
         </div>
@@ -482,7 +505,14 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
           chapter={talk.chapter}
           kind={talk.kind}
           reward={talk.reward}
-          onDone={talk.kind === 'intro' ? beginWish : () => setTalk(null)}
+          onDone={
+            talk.kind === 'intro'
+              ? beginWish
+              : () => {
+                  setTalk(null)
+                  setProud(true)
+                }
+          }
           onLater={talk.kind === 'intro' ? onClose : undefined}
         />
       ) : (
@@ -496,6 +526,15 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
                 {thanks.giftReady && <span className="ml-1 rounded-full bg-rav-soft px-2.5 py-0.5 text-rav-2">En gave venter på deg</span>}
               </div>
             </div>
+          )}
+          {proud && changed && !held && (
+            <button onClick={() => setCompare(true)} className="flex w-full animate-inn items-center gap-2.5 rounded-2xl bg-skog-soft px-3 py-2.5 text-left">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-skog text-white">
+                <Icon name="bilde" size={16} />
+              </span>
+              <span className="flex-1 text-[13.5px] leading-tight font-extrabold">Se hva du har gjort med rommet</span>
+              <Icon name="pil" size={15} className="text-skog" />
+            </button>
           )}
           {wanted && !held && (
             <div className={cx('rounded-2xl px-3 py-2.5 transition-colors', wishDone ? 'bg-skog-soft' : 'bg-[#FBE9E4]')}>
@@ -517,7 +556,12 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
                   </button>
                 )}
               </div>
-              {roomWish && !wishDone && !hint && <p className="mt-1.5 text-[13px] leading-snug text-blekk-2">{roomWish.ask}</p>}
+              {wishStuck && goal && (
+                <p className="mt-2 text-[12.5px] leading-snug font-bold text-fare" role="status">
+                  {resident?.name} kommer ikke fram til {FURNI[goal.item.id].name.toLowerCase()}. Flytt noe, så det blir plass å gå.
+                </p>
+              )}
+              {roomWish && !wishDone && !wishStuck && !hint && <p className="mt-1.5 text-[13px] leading-snug text-blekk-2">{roomWish.ask}</p>}
               {hint && !wishDone && <p className="mt-2 text-[12.5px] leading-snug text-blekk-2">{wanted.hint}</p>}
             </div>
           )}
@@ -662,6 +706,13 @@ export function RoomStudio({ bed, onClose, onShop }: { bed: number; onClose: () 
             </>
           )}
         </div>
+      )}
+      {compare && (
+        <BeforeAfter
+          shot={{ bed, design, resident: resident ? style : null, cat: game.home.cat }}
+          title={resident ? `Hos ${resident.name}` : `Rom ${bed}`}
+          onClose={() => setCompare(false)}
+        />
       )}
     </div>,
     document.body,

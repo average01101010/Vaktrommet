@@ -196,7 +196,7 @@ export function migrateGameState(raw: unknown, nowMs: number): GameState {
   if (fromVersion < 9) {
     const experienced = d.lifetime.shiftsCompleted >= 1 || d.lifetime.dilemmasResolved >= 1 || d.prestige.rotations > 0
     if (experienced) {
-      d.onboarding = { filledShift: true, resolvedDilemma: true, trainedOrUpgraded: true, claimedReport: true, dismissed: true }
+      d.onboarding = { filledShift: true, resolvedDilemma: true, trainedOrUpgraded: true, claimedReport: true, dismissed: true, full: true }
       d.onboardingClaimed = true
     }
   }

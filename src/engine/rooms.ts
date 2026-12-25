@@ -1,7 +1,7 @@
 import { STORIES, STORY_ORDER, type After, type FurniMatch, type Wish } from '@/data/stories'
 import { FURNI } from '@/furni/catalog'
 import { standardDesign, type RoomDesign } from '@/furni/designs'
-import { blockedTiles, isDoorway, isFloor, roomShapeFor, sanitize, tilesOf, type RoomShape } from '@/furni/grid'
+import { blockedTiles, canGetTo, isDoorway, isFloor, roomShapeFor, sanitize, tilesOf, type RoomShape } from '@/furni/grid'
 import { FLOOR_BY_ID, FREE_SURFACES, WALL_BY_ID } from '@/furni/surfaces'
 import type { Placement, V2 } from '@/furni/types'
 import type { GameState, HomeState, StoryId, StoryProgress } from '@/types'
@@ -130,6 +130,13 @@ export function wishMet(wish: Wish, shape: RoomShape, placements: Placement[]): 
       return false
     }
   }
+}
+
+/** Tingen ønsket gjelder, helst en man kommer fram til. */
+export function wishTarget(wish: Wish, shape: RoomShape, placements: Placement[]): { item: Placement; reachable: boolean } | null {
+  const items = placements.filter((p) => matches(p, wish.item))
+  const near = items.find((p) => canGetTo(shape, placements, FURNI, p))
+  return near ? { item: near, reachable: true } : items.length > 0 ? { item: items[0], reachable: false } : null
 }
 
 export type StoryPhase = 'venter' | 'ny' | 'onske' | 'ferdig'

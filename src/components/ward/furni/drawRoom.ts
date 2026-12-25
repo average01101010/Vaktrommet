@@ -1,4 +1,4 @@
-import { applyLighting, drawPendants } from '../plan/drawPlan'
+import { applyLighting } from '../plan/drawPlan'
 import { FLOOR_BY_ID, WALL_BY_ID, type FloorId, type WallId } from '@/furni/surfaces'
 import { BATH, drawBath } from '../plan/bath'
 import { box, C, darken, drawPicture, drawWindow, onFloor, onPlaneX, onPlaneY, P, poly, quad, roundRect, Scene, T, WALL_H, type Ctx } from '../plan/planKit'
@@ -410,9 +410,9 @@ export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, s
   }
 
   // Taklyset er dempet om kvelden, så lampene man setter ut faktisk betyr noe.
+  // Selve lampa tegnes ikke: på nært hold ville den hengt foran ansiktet til folk.
   sc.pendants.push({ x: (st.room.cols * TILE) / 2, y: (st.room.rows * TILE) / 2, on: 0.3 })
   sc.flush()
-  drawPendants(sc)
   applyLighting(sc, light, lctx)
   const glad = st.joyAt ?? r
   if (glad && st.joy !== null) drawJoy(ctx, v, glad, st.joy)

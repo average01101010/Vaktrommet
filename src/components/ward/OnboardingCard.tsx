@@ -40,8 +40,8 @@ const STEPS: Record<OnboardingStep, { title: string; hint: string; icon: IconNam
 }
 
 /**
- * Oppstart på vaktrommet: fire steg som viser hele kjerne-loopen. Stegene
- * hukes av når spilleren faktisk gjør tingene, og et trykk tar en dit.
+ * Oppstart på vaktrommet: fire steg som viser hele kjerne-loopen, ett om
+ * gangen. De hukes av når spilleren faktisk gjør tingene, og et trykk tar en dit.
  */
 export function OnboardingCard({ onNavigate, className }: { onNavigate: (target: OnboardingTarget) => void; className?: string }) {
   const game = useGameState()
@@ -57,6 +57,15 @@ export function OnboardingCard({ onNavigate, className }: { onNavigate: (target:
   // Første vakt med en ledig plass – det er dit steg 1 peker.
   const slots = slotsFor(modifiersFor(game))
   const openShift = SHIFT_ORDER.find((sh) => game.roster[sh].slice(0, slots).includes(null))
+  // Ett steg om gangen: det første som ikke er gjort.
+  const current = ONBOARDING_STEPS.find((k) => !game.onboarding[k]) ?? 'claimedReport'
+  // Rapporten finnes ikke før første vakt er ferdig – si når den kommer.
+  const hint =
+    current === 'claimedReport' && !report
+      ? `Kommer om ca. ${fmtDuration(gameMinutesToRealMs(minutesLeftInShift(game.minute)))}, når vakta er ferdig.`
+      : current === 'filledShift' && openShift
+        ? `Dra et ID-kort inn på en ledig plass. ${SHIFTS[openShift].name} mangler folk.`
+        : STEPS[current].hint
 
   return (
     <section
@@ -69,16 +78,12 @@ export function OnboardingCard({ onNavigate, className }: { onNavigate: (target:
       >
         Hopp over
       </button>
-      <div className="pr-16">
-        <div className="etikett text-rav-2">Oppstart på vaktrommet</div>
-        <h2 className="text-[16px] leading-tight font-extrabold tracking-tight">Første vakt som avdelingsleder</h2>
-      </div>
-      <div className="mt-2 flex items-center gap-2">
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blekk/10">
-          <div className="h-full rounded-full bg-skog transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
-        </div>
-        <span className="font-mono text-[12px] font-extrabold text-skog" aria-label={`${done} av ${total} steg fullført`}>
-          {done}/{total}
+      <div className="flex items-center gap-2 pr-16">
+        <h2 className="text-[13px] leading-tight font-extrabold text-rav-2">Første vakt</h2>
+        <span className="flex gap-1" role="img" aria-label={`${done} av ${total} steg fullført`}>
+          {ONBOARDING_STEPS.map((k) => (
+            <span key={k} className={cx('h-1.5 w-5 rounded-full', game.onboarding[k] ? 'bg-skog' : k === current ? 'bg-rav' : 'bg-blekk/12')} />
+          ))}
         </span>
       </div>
 
@@ -91,49 +96,19 @@ export function OnboardingCard({ onNavigate, className }: { onNavigate: (target:
           <p className="mt-1 font-mono text-[11px] font-semibold text-blekk-3">+ {reward.budget} kr til budsjettet</p>
         </div>
       ) : (
-        <ol className="mt-2.5 space-y-1.5">
-          {ONBOARDING_STEPS.map((key, i) => {
-            const step = STEPS[key]
-            const ok = game.onboarding[key]
-            // Rapporten finnes ikke før første vakt er ferdig – si når den kommer.
-            const waiting = key === 'claimedReport' && !ok && !report
-            const hint = waiting
-              ? `Kommer om ca. ${fmtDuration(gameMinutesToRealMs(minutesLeftInShift(game.minute)))}, når vakta er ferdig.`
-              : key === 'filledShift'
-                ? openShift
-                  ? `Dra et ID-kort inn på en ledig plass – ${SHIFTS[openShift].name.toLowerCase()} mangler folk.`
-                  : 'Dra et ID-kort inn på en vaktplass, eller bytt to som står på samme vakt.'
-                : step.hint
-            return (
-              <li key={key}>
-                <button
-                  disabled={ok}
-                  onClick={() => onNavigate(step.target)}
-                  className={cx(
-                    'flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-all',
-                    ok ? 'border-skog/15 bg-skog-soft/50' : 'border-blekk/10 bg-papir hover:-translate-y-0.5 hover:border-rav/40 hover:shadow-kort',
-                  )}
-                >
-                  <span
-                    className={cx(
-                      'grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-extrabold',
-                      ok ? 'bg-skog text-krem' : 'bg-rav-soft text-rav-2',
-                    )}
-                  >
-                    {ok ? <Icon name="hake" size={14} strokeWidth={3} /> : i + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={cx('block text-[13.5px] leading-tight font-extrabold', ok && 'text-skog line-through decoration-skog/40')}>
-                      {step.title}
-                    </span>
-                    {!ok && <span className="mt-0.5 block text-[11.5px] leading-snug text-blekk-2">{hint}</span>}
-                  </span>
-                  {!ok && <Icon name="pil" size={15} className="shrink-0 text-blekk/30" />}
-                </button>
-              </li>
-            )
-          })}
-        </ol>
+        <button
+          onClick={() => onNavigate(STEPS[current].target)}
+          className="mt-2.5 flex w-full items-center gap-3 rounded-2xl border border-blekk/10 bg-papir px-3 py-2.5 text-left transition-all hover:border-rav/40 hover:shadow-kort"
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-rav text-white">
+            <Icon name={STEPS[current].icon} size={17} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14.5px] leading-tight font-extrabold">{STEPS[current].title}</span>
+            <span className="mt-0.5 block text-[12.5px] leading-snug text-blekk-2">{hint}</span>
+          </span>
+          <Icon name="pil" size={15} className="shrink-0 text-blekk/30" />
+        </button>
       )}
     </section>
   )

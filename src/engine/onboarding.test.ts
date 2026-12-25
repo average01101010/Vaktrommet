@@ -7,6 +7,7 @@ import {
   assignStaff,
   assignToFirstFree,
   buyUpgrade,
+  calmStart,
   claimOnboardingReward,
   claimShiftReport,
   dismissOnboarding,
@@ -16,6 +17,7 @@ import {
   resetGame,
   resolveDilemma,
   saveTemplate,
+  skipCalmStart,
   startCourse,
   suggestShift,
   unassignSlot,
@@ -36,7 +38,7 @@ const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
 }
 const completed = (s: GameState): GameState => ({
   ...s,
-  onboarding: { filledShift: true, resolvedDilemma: true, trainedOrUpgraded: true, claimedReport: true, dismissed: false },
+  onboarding: { filledShift: true, resolvedDilemma: true, trainedOrUpgraded: true, claimedReport: true, dismissed: false, full: false },
 })
 
 describe('oppstartssjekklista', () => {
@@ -179,5 +181,28 @@ describe('migrering v8 → v9', () => {
     const again = migrateGameState(JSON.parse(JSON.stringify(playing)), T0)
     expect(again.onboarding).toMatchObject({ filledShift: true, resolvedDilemma: false, dismissed: false })
     expect(again.onboardingClaimed).toBe(false)
+  })
+})
+
+describe('den rolige starten', () => {
+  it('varer til Astrid er på plass', () => {
+    const s = fresh()
+    expect(calmStart(s)).toBe(true)
+    expect(calmStart({ ...s, stories: { ...s.stories, astrid: { ...s.stories.astrid, chapter: 1 } } })).toBe(false)
+  })
+  it('slutter når spilleren gjør noe annet, lukker sjekklista eller ber om å få se alt', () => {
+    expect(calmStart(ok(assignStaff(fresh(), 'aften', 2, 's3')).state)).toBe(false)
+    expect(calmStart(ok(dismissOnboarding(fresh())).state)).toBe(false)
+    const all = ok(skipCalmStart(fresh())).state
+    expect(calmStart(all)).toBe(false)
+    expect(onboardingVisible(all)).toBe(true)
+    expect(skipCalmStart(all).ok).toBe(false)
+    // Valget overlever at spillet lastes på nytt.
+    expect(calmStart(migrateGameState(JSON.parse(JSON.stringify(all)), T0))).toBe(false)
+  })
+  it('skjuler aldri en ferdig vaktrapport, og kommer ikke tilbake på neste avdeling', () => {
+    expect(calmStart(simulate(fresh(), 60 * 9).state)).toBe(false)
+    const s = fresh()
+    expect(calmStart({ ...s, prestige: { ...s.prestige, rotations: 1 } })).toBe(false)
   })
 })

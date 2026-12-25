@@ -88,6 +88,7 @@ export const defaultOnboarding = (): OnboardingState => ({
   trainedOrUpgraded: false,
   claimedReport: false,
   dismissed: false,
+  full: false,
 })
 
 export const defaultDiscoveries = (): DiscoveryState => ({ synergies: [...STARTER_SYNERGY_IDS], unseen: [] })

@@ -180,6 +180,16 @@ export interface RoomCheck {
   problems: string[]
 }
 
+/** Kommer man fra døra og bort til møbelet? Tepper går man bare oppå. */
+export function canGetTo(room: RoomShape, placements: Placement[], defs: Defs, p: Placement): boolean {
+  const def = defs[p.id]
+  if (!def) return false
+  if (def.layer === 'gulv') return true
+  const blocked = blockedTiles(placements, defs)
+  const open = reachable(room, blocked, room.door)
+  return accessTiles(room, def, p, blocked).some(([x, y]) => open.has(key(x, y)))
+}
+
 /** Et beboerrom virker når det har en seng man kan komme til fra døra. */
 export function checkRoom(room: RoomShape, placements: Placement[], defs: Defs): RoomCheck {
   const blocked = blockedTiles(placements, defs)

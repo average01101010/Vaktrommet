@@ -440,7 +440,7 @@ function drawOneFigure(ctx: Ctx, v: View, f: PlanFigure, time: number): void {
   })
 }
 
-export function drawPendants(sc: Scene): void {
+function drawPendants(sc: Scene): void {
   const { ctx, v, L } = sc
   for (const p of sc.pendants) {
     if (!sc.near(p.x, p.y, 2)) continue

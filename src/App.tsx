@@ -9,7 +9,7 @@ import { UpgradesTab } from '@/components/upgrades/UpgradesTab'
 import { WardTab } from '@/components/ward/WardTab'
 import { INSPECTION_TIERS } from '@/data/balance'
 import { UPGRADES } from '@/data/upgrades'
-import { inspectionQualified, streakStatus, upgradeStatus } from '@/engine/actions'
+import { calmStart, inspectionQualified, streakStatus, upgradeStatus } from '@/engine/actions'
 import { inspectionAverage } from '@/engine/simulation'
 import { useGame } from '@/store/gameStore'
 import { isAway } from '@/engine/absence'
@@ -60,7 +60,7 @@ export default function App() {
           setTab(t)
           window.scrollTo({ top: 0 })
         }}
-        badges={{
+        badges={calmStart(game) ? {} : {
           avdelingen: game.dilemmas.active.length + (streakStatus(game, Date.now()).canCheckIn ? 1 : 0),
           turnus: sick,
           utstyr: affordable,
