@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { CATALOG, FURNI } from './catalog'
-import { DECO_NAMES } from './decos'
-import { footprintOf, liePoint, placer, sitPoint } from './render'
-import { RoomResident } from './resident'
-import { accessTiles, blockedTiles, canPlace, checkRoom, findPath, firstFreeSpot, PROTO_ROOM, sanitize, tilesOf } from './room'
+import { DECO_NAMES } from '@/components/ward/furni/decos'
+import { footprintOf, liePoint, placer, sitPoint } from './geometry'
+import { RoomResident } from '@/components/ward/furni/resident'
+import { accessTiles, blockedTiles, canPlace, checkRoom, findPath, firstFreeSpot, PROTO_ROOM, sanitize, tilesOf } from './grid'
 import { TILE, type DecoSpec, type FurniDef, type Part, type Placement, type Rot } from './types'
 
 const ROOM = PROTO_ROOM

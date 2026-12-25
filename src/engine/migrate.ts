@@ -8,8 +8,9 @@ import { WARD_TYPES } from '@/data/wards'
 import type { DilemmaSubject, GameState, StaffId, StaffMember } from '@/types'
 import { syncGaps } from './absence'
 import { pickSubject, usesResident } from './dilemmas'
-import { modifiersFor } from './modifiers'
+import { bedsFor, modifiersFor } from './modifiers'
 import { syncResidents } from './residents'
+import { defaultHome, repairHome, settleStoryResidents, syncRooms } from './rooms'
 import { createInitialState, STATE_VERSION } from './simulation'
 import { emptySkills } from './staffFactory'
 
@@ -158,6 +159,18 @@ export function migrateGameState(raw: unknown, nowMs: number): GameState {
     d.shift.last = null
   }
 
+  // ---- v10: rom, møbler og hovedpersoner ----
+  // Rommene er en oppslagstabell, så fill() kan ikke brukes på dem.
+  const savedHome = isObject(raw.home) ? raw.home : null
+  d.home = defaultHome()
+  if (savedHome) {
+    if (isObject(savedHome.rooms)) d.home.rooms = structuredClone(savedHome.rooms) as GameState['home']['rooms']
+    if (isObject(savedHome.storage)) d.home.storage = { ...savedHome.storage } as Record<string, number>
+    if (Array.isArray(savedHome.surfaces)) d.home.surfaces = savedHome.surfaces.filter((s): s is string => typeof s === 'string')
+    repairHome(d.home)
+  }
+  syncRooms(d, bedsFor(modifiersFor(d)))
+
   // ---- Beboere: eldre lagringer har ingen – ta inn et fullt belegg nå ----
   const hadResidents = Array.isArray(raw.residents) && raw.residents.length > 0
   if (!hadResidents) {
@@ -168,6 +181,8 @@ export function migrateGameState(raw: unknown, nowMs: number): GameState {
       (r) => isObject(r) && typeof r.profile === 'string' && typeof r.dischargeAt === 'number' && typeof r.room === 'number',
     )
   }
+
+  settleStoryResidents(d)
 
   // ---- v9: oppstartssjekklista er for nye spillere. Den som alt har spilt, slipper den. ----
   if (fromVersion < 9) {

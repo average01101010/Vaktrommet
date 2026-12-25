@@ -153,7 +153,7 @@ describe('migrering v8 → v9', () => {
     ]) {
       const m = migrateGameState(v8(patch), T0)
       expect(m.version).toBe(STATE_VERSION)
-      expect(STATE_VERSION).toBe(9)
+      expect(STATE_VERSION).toBeGreaterThanOrEqual(9)
       expect(m.onboardingClaimed).toBe(true)
       expect(m.onboarding.dismissed).toBe(true)
       expect(onboardingVisible(m)).toBe(false)

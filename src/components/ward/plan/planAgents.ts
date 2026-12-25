@@ -1,9 +1,11 @@
 import { RESIDENT_FEMALE_NAMES } from '@/data/residents'
-import type { Profession, ResidentProfileId, WardTypeId } from '@/types'
+import type { Profession, ResidentProfileId, StoryId, WardTypeId } from '@/types'
 import type { AgentInput, Aid } from '../scene/agents'
 import { styleFor, type FigureStyle } from '../scene/character'
 import { HAIR_COLORS, SKIN_TONES } from '../scene/palette'
-import { bedRoomId, DINING_SEATS, LOUNGE_SEATS, routeBetween, type FloorPlan, type Pt } from './floorPlan'
+import { STORY_STYLES } from '../scene/storyStyles'
+import { LIFT } from '../furni/render'
+import { bedRoomId, DINING_SEATS, LOUNGE_SEATS, routeBetween, type FloorPlan, type PlanRoom, type Pt } from './floorPlan'
 
 /**
  * Figurene på avdelingskartet. Beboerne følger en døgnrytme (seng, måltider,
@@ -28,6 +30,11 @@ export interface PlanFigure {
   /** Sitter (stol, sofa, spisebord) eller ligger i senga. */
   pose: 'staar' | 'sitter' | 'ligger'
   restPose: 'staar' | 'sitter' | 'ligger'
+  /** Setehøyde eller sengehøyde, og hvor mye figuren løftes i tegnerekkefølgen. */
+  z: number
+  lift: number
+  /** Retningen hodet peker når figuren ligger. */
+  head: Pt
   flip: 1 | -1
   phase: number
   walking: boolean
@@ -46,6 +53,7 @@ export interface PlanResidentInput {
   name: string
   room: number
   profile: ResidentProfileId
+  story?: StoryId
 }
 
 export interface PlanContext {
@@ -87,7 +95,7 @@ const BLOUSES = ['#F1E9DA', '#E6EEF2', '#F3E3E0', '#E9F0E2']
 const HOODIES = ['#6C8FB5', '#C97B5A', '#6FA287', '#8B7BB8']
 const GREY_HAIR = ['#D9D6D0', '#B9B5AE', '#EDEAE4', '#9C968C']
 
-function residentStyleFor(r: PlanResidentInput, ward: WardTypeId): FigureStyle {
+export function residentStyleFor(r: PlanResidentInput, ward: WardTypeId): FigureStyle {
   const female = RESIDENT_FEMALE_NAMES.has(r.name)
   const pick = <T,>(list: T[], salt: number): T => list[Math.floor(hash(r.id, salt) * list.length)]
   if (ward === 'bofellesskap') {
@@ -104,6 +112,7 @@ function residentStyleFor(r: PlanResidentInput, ward: WardTypeId): FigureStyle {
 }
 
 function aidFor(r: PlanResidentInput, ward: WardTypeId): Aid | null {
+  if (r.story) return 'rullator'
   if (ward === 'bofellesskap') return null
   const roll = hash(r.id, 9)
   if (r.profile === 'rehab') return roll < 0.7 ? 'rullator' : 'prekestol'
@@ -117,13 +126,34 @@ interface Goal {
   room: string | null
   at: Pt
   pose: PlanFigure['pose']
+  z?: number
+  lift?: number
+  head?: Pt
+}
+
+/** Setehøyden på stolene i fellesrommene. */
+const COMMON_SEAT = { z: 0.42, lift: 0.12 }
+
+function settle(f: PlanFigure, goal: Goal): void {
+  f.z = goal.z ?? COMMON_SEAT.z
+  f.lift = goal.lift ?? COMMON_SEAT.lift
+  f.head = goal.head ?? [0, -1]
+}
+
+/** Senga, stolen eller et sted å stå på beboerens eget rom, ut fra det som er satt ut der. */
+function atHome(room: PlanRoom, want: 'seng' | 'stol'): Goal {
+  const g = room.guide
+  const id = (name: string, at: Pt) => `${name}@${at[0].toFixed(2)},${at[1].toFixed(2)}`
+  if (want === 'seng' && g?.bed) return { id: id('seng', g.bed.at), room: room.id, at: g.bed.at, pose: 'ligger', z: g.bed.z, lift: 0.3 + g.bed.z * LIFT, head: g.bed.head }
+  if (g?.chair) return { id: id('stol', g.chair.at), room: room.id, at: g.chair.at, pose: 'sitter', z: g.chair.z, lift: 0.06 + g.chair.z * LIFT }
+  return { id: id('staar', room.spots.inne), room: room.id, at: room.spots.inne, pose: 'staar' }
 }
 
 /** Hvor beboeren hører hjemme akkurat nå. Ren funksjon av klokka. */
 function residentGoal(plan: FloorPlan, r: PlanResidentInput, index: number, ctx: PlanContext): Goal {
   const home = plan.byId[bedRoomId(r.room)]
-  const inBed: Goal = { id: 'seng', room: home.id, at: home.spots.seng, pose: 'ligger' }
-  const inChair: Goal = { id: 'stol', room: home.id, at: home.spots.stol, pose: 'sitter' }
+  const inBed = atHome(home, 'seng')
+  const inChair = atHome(home, 'stol')
   const m = ctx.minuteOfDay
   // Litt forskjellig leggetid og morgen, så ikke alle dører går på likt.
   const offset = Math.round((hash(r.id, 11) - 0.5) * 50)
@@ -157,6 +187,7 @@ function sendTo(plan: FloorPlan, f: PlanFigure, goal: Goal): void {
   f.goal = goal.id
   f.goalRoom = goal.room
   f.restPose = goal.pose
+  settle(f, goal)
   f.path = routeBetween(plan, [f.x, f.y], f.room, goal.at, goal.room, f.lane)
   if (f.path.length > 0) f.pose = 'staar'
 }
@@ -205,7 +236,7 @@ export class PlanCrowd {
     return {
       key, kind, name, x: at[0], y: at[1], path: [], room, goal: '', goalRoom: room, speed, baseSpeed: speed, pose: 'staar', restPose: 'staar',
       flip: 1, phase: Math.random() * 6, walking: false, style, aid, lane: -0.55 + Math.random() * 0.9, wait: Math.random() * 3,
-      answering: null, stress: 0,
+      answering: null, stress: 0, z: COMMON_SEAT.z, lift: COMMON_SEAT.lift, head: [0, -1],
     }
   }
 
@@ -241,18 +272,18 @@ export class PlanCrowd {
         const n = taken.get(goal.id) ?? 0
         taken.set(goal.id, n + 1)
         if (n >= SEAT_CAPACITY) {
-          const home = plan.byId[bedRoomId(r.room)]
-          goal = { id: 'stol', room: home.id, at: home.spots.stol, pose: 'sitter' }
+          goal = atHome(plan.byId[bedRoomId(r.room)], 'stol')
         }
       }
       let f = this.find(`b${r.id}`)
       if (!f) {
         // Nye figurer starter der de hører hjemme, så kartet er riktig fra første bilde.
         const aid = aidFor(r, plan.wardType)
-        f = this.make(`b${r.id}`, 'beboer', r.name, goal.at, goal.room, residentStyleFor(r, plan.wardType), aid === 'rullestol' ? 0.55 : aid ? 0.42 : plan.wardType === 'bofellesskap' ? 0.95 : 0.6, aid)
+        f = this.make(`b${r.id}`, 'beboer', r.name, goal.at, goal.room, r.story ? STORY_STYLES[r.story] : residentStyleFor(r, plan.wardType), aid === 'rullestol' ? 0.55 : aid ? 0.42 : plan.wardType === 'bofellesskap' ? 0.95 : 0.6, aid)
         f.goal = goal.id
         f.goalRoom = goal.room
         f.pose = f.restPose = goal.pose
+        settle(f, goal)
         this.figures.push(f)
       } else if (f.goal !== goal.id) {
         sendTo(plan, f, goal)

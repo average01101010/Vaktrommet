@@ -1,4 +1,4 @@
-import { footprintOf, placer } from './render'
+import { footprintOf, placer } from './geometry'
 import type { FurniDef, Placement, Rot, V2 } from './types'
 
 /**
@@ -11,14 +11,53 @@ export interface RoomShape {
   rows: number
   /** Ruta innenfor døra. Den må alltid stå fri. */
   door: V2
+  /** Flere ruter som må stå fri, for eksempel når døråpningen dekker to. */
+  clear?: V2[]
+  /** Ruter som ikke er gulv i rommet, som badet i hjørnet. */
+  solid?: V2[]
+  /** Rutene under vinduet. */
+  window?: V2[]
 }
 
-/** Prøverommet: fire ruter bredt og seks dypt, med døra i vestveggen. */
+/**
+ * Beboerrommene på avdelingen: fire ruter brede og seks dype, med bad i et
+ * hjørne. Rom på nordsiden har vinduet innerst og døra mot korridoren foran;
+ * på sørsiden er det omvendt.
+ */
+export const ROOM_NORTH: RoomShape = {
+  cols: 4,
+  rows: 6,
+  door: [1, 5],
+  clear: [[1, 5], [2, 5]],
+  solid: [[2, 0], [3, 0], [2, 1], [3, 1]],
+  window: [[0, 0], [1, 0]],
+}
+export const ROOM_SOUTH: RoomShape = {
+  cols: 4,
+  rows: 6,
+  door: [1, 0],
+  clear: [[1, 0], [2, 0]],
+  solid: [[2, 4], [3, 4], [2, 5], [3, 5]],
+  window: [[0, 5], [1, 5]],
+}
+
+/** Oddetallsrom ligger mot nord, partallsrom mot sør. */
+export const roomShapeFor = (bed: number): RoomShape => (bed % 2 === 1 ? ROOM_NORTH : ROOM_SOUTH)
+
+/** Et enkelt rom uten bad, med døra i vestveggen. Brukes i testene. */
 export const PROTO_ROOM: RoomShape = { cols: 4, rows: 6, door: [0, 4] }
 
 export type Defs = Record<string, FurniDef>
 
 const key = (x: number, y: number) => `${x},${y}`
+const isIn = (list: V2[] | undefined, x: number, y: number): boolean => list?.some((t) => t[0] === x && t[1] === y) ?? false
+
+/** Er ruta gulv i rommet? */
+export const isFloor = (room: RoomShape, x: number, y: number): boolean =>
+  x >= 0 && y >= 0 && x < room.cols && y < room.rows && !isIn(room.solid, x, y)
+
+/** Må ruta stå fri for at døra skal kunne brukes? */
+export const isDoorway = (room: RoomShape, x: number, y: number): boolean => (x === room.door[0] && y === room.door[1]) || isIn(room.clear, x, y)
 
 /** Rutene et møbel dekker. */
 export function tilesOf(def: FurniDef, x: number, y: number, rot: Rot): V2[] {
@@ -41,11 +80,10 @@ export function blockedTiles(placements: Placement[], defs: Defs, skipUid?: numb
 
 /** Får møbelet plass her? Det må ligge innenfor veggene, ikke sperre døra og ikke overlappe noe i samme lag. */
 export function canPlace(room: RoomShape, def: FurniDef, x: number, y: number, rot: Rot, placements: Placement[], defs: Defs, skipUid?: number): boolean {
-  const [w, d] = footprintOf(def, rot)
-  if (x < 0 || y < 0 || x + w > room.cols || y + d > room.rows) return false
   const mine = tilesOf(def, x, y, rot)
+  if (mine.some(([tx, ty]) => !isFloor(room, tx, ty))) return false
   const rug = def.layer === 'gulv'
-  if (!rug && mine.some(([tx, ty]) => tx === room.door[0] && ty === room.door[1])) return false
+  if (!rug && mine.some(([tx, ty]) => isDoorway(room, tx, ty))) return false
   const taken = new Set<string>()
   for (const p of placements) {
     const other = defs[p.id]
@@ -68,8 +106,7 @@ const STEPS: V2[] = [[0, 1], [1, 0], [0, -1], [-1, 0]]
 /** Korteste vei mellom to ruter, eller `null` om det ikke finnes noen. Veien inkluderer målet, ikke starten. */
 export function findPath(room: RoomShape, blocked: Map<string, number>, from: V2, to: V2): V2[] | null {
   if (from[0] === to[0] && from[1] === to[1]) return []
-  const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < room.cols && y < room.rows
-  if (!inside(to[0], to[1]) || blocked.has(key(to[0], to[1]))) return null
+  if (!isFloor(room, to[0], to[1]) || blocked.has(key(to[0], to[1]))) return null
   const prev = new Map<string, V2 | null>([[key(from[0], from[1]), null]])
   const queue: V2[] = [from]
   while (queue.length) {
@@ -78,7 +115,7 @@ export function findPath(room: RoomShape, blocked: Map<string, number>, from: V2
       const nx = x + dx
       const ny = y + dy
       const k = key(nx, ny)
-      if (!inside(nx, ny) || blocked.has(k) || prev.has(k)) continue
+      if (!isFloor(room, nx, ny) || blocked.has(k) || prev.has(k)) continue
       prev.set(k, [x, y])
       if (nx === to[0] && ny === to[1]) {
         const path: V2[] = [[nx, ny]]
@@ -107,7 +144,7 @@ export function reachable(room: RoomShape, blocked: Map<string, number>, from: V
       const nx = x + dx
       const ny = y + dy
       const k = key(nx, ny)
-      if (nx < 0 || ny < 0 || nx >= room.cols || ny >= room.rows || blocked.has(k) || seen.has(k)) continue
+      if (!isFloor(room, nx, ny) || blocked.has(k) || seen.has(k)) continue
       seen.add(k)
       queue.push([nx, ny])
     }
@@ -129,7 +166,7 @@ export function accessTiles(room: RoomShape, def: FurniDef, p: Placement, blocke
       const nx = x + dx
       const ny = y + dy
       const k = key(nx, ny)
-      if (mine.has(k) || seen.has(k) || blocked.has(k) || nx < 0 || ny < 0 || nx >= room.cols || ny >= room.rows) continue
+      if (mine.has(k) || seen.has(k) || blocked.has(k) || !isFloor(room, nx, ny)) continue
       seen.add(k)
       out.push({ tile: [nx, ny], front: dx === fx && dy === fy })
     }

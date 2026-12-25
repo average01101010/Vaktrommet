@@ -5,6 +5,7 @@ import { WARD_TYPES } from '@/data/wards'
 import type { GameState, Modifiers, Resident, ResidentProfileId, ShiftId, SkillId } from '@/types'
 import { bedsFor } from './modifiers'
 import { pickWeighted, rand, randInt } from './rng'
+import { syncRooms } from './rooms'
 import { MIN_PER_DAY } from './time'
 
 const zeroSkills = (): Record<SkillId, number> =>
@@ -64,10 +65,11 @@ export interface ResidentChange {
 export function syncResidents(d: GameState, mods: Modifiers, initial = false): ResidentChange {
   const beds = bedsFor(mods)
   const change: ResidentChange = { discharged: [], admitted: [] }
+  syncRooms(d, beds)
 
   const staying: Resident[] = []
   for (const r of d.residents) {
-    if (r.dischargeAt <= d.minute || r.room > beds) change.discharged.push(r)
+    if ((!r.story && r.dischargeAt <= d.minute) || r.room > beds) change.discharged.push(r)
     else staying.push(r)
   }
   d.residents = staying

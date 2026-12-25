@@ -1,9 +1,9 @@
-import { liePoint, sitPoint } from './render'
-import { accessTiles, blockedTiles, findPath, reachable, type Defs, type RoomShape } from './room'
-import { TILE, type Placement, type V2, type V3 } from './types'
+import { liePoint, sitPoint } from '@/furni/geometry'
+import { accessTiles, blockedTiles, findPath, reachable, type Defs, type RoomShape } from '@/furni/grid'
+import { TILE, type Placement, type V2, type V3 } from '@/furni/types'
 
 /**
- * Beboeren i prøverommet. Hun finner selv veien mellom møblene, rute for
+ * Beboeren på nært hold. Hun finner selv veien mellom møblene, rute for
  * rute, og bruker det som står der: setter seg i stolen, legger seg i senga
  * og stopper opp ved kommoden eller planta. Flyttes et møbel mens hun bruker
  * det, reiser hun seg og finner noe annet å gjøre.
@@ -30,15 +30,22 @@ export class RoomResident {
   private using: string | null = null
   private last: number | null = null
   speed = 0.95
+  /** Bli der du er, for eksempel mens noen snakker med deg. */
+  hold = false
 
   constructor(readonly room: RoomShape) {
     this.tile = [...room.door] as V2
     ;[this.x, this.y] = center(this.tile)
   }
 
-  /** Send henne til et bestemt møbel (spilleren trykket på det). */
-  goTo(uid: number, placements: Placement[], defs: Defs): boolean {
-    return this.head_to(uid, placements, defs)
+  /** Sett deg på kanten i stedet for å legge deg, neste gang du er framme ved en seng. */
+  private edge = false
+
+  /** Send henne til et bestemt møbel. Med `edge` setter hun seg på sengekanten. */
+  goTo(uid: number, placements: Placement[], defs: Defs, edge = false): boolean {
+    const ok = this.head_to(uid, placements, defs)
+    this.edge = ok && edge
+    return ok
   }
 
   private signature(p: Placement): string {
@@ -123,6 +130,7 @@ export class RoomResident {
       return
     }
 
+    if (this.hold) return
     this.wait -= dt
     if (this.wait > 0) return
     if (this.pose === 'sitter' || this.pose === 'ligger') this.standUp()
@@ -147,6 +155,16 @@ export class RoomResident {
       ;[this.x, this.y, this.z] = seat
       this.pose = 'sitter'
       this.wait = 6 + Math.random() * 4
+      this.using = this.signature(p)
+    } else if (bed && this.edge) {
+      // Midt mellom senga og ruta hun kom fra, vendt ut i rommet
+      const [cx, cy] = center(this.tile)
+      this.x = bed.at[0] + Math.sign(Math.round((cx - bed.at[0]) * 2)) * TILE * 0.36
+      this.y = cy + (bed.at[1] - cy) * 0.4
+      this.z = bed.at[2]
+      this.pose = 'sitter'
+      this.edge = false
+      this.wait = 8
       this.using = this.signature(p)
     } else if (bed) {
       ;[this.x, this.y, this.z] = bed.at

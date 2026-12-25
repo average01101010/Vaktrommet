@@ -1,6 +1,6 @@
 import { blend } from '../plan/planKit'
 import { P, poly, type BoxColors, type Pt, type View } from '../scene/iso'
-import type { V2 } from './types'
+import type { V2 } from '@/furni/types'
 
 /**
  * Byggeklossene utover den rette boksen: sylinder, skrå boks, mangekant og

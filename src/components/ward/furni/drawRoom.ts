@@ -1,15 +1,19 @@
 import { applyLighting, drawPendants } from '../plan/drawPlan'
-import { box, C, drawPicture, drawWindow, onFloor, onPlaneX, onPlaneY, P, planks, poly, quad, roundRect, Scene, T, WALL_H, type Ctx } from '../plan/planKit'
+import { FLOOR_BY_ID, WALL_BY_ID, type FloorId, type WallId } from '@/furni/surfaces'
+import { BATH, drawBath } from '../plan/bath'
+import { box, C, darken, drawPicture, drawWindow, onFloor, onPlaneX, onPlaneY, P, poly, quad, roundRect, Scene, T, WALL_H, type Ctx } from '../plan/planKit'
 import { drawFigure, type FigureStyle } from '../scene/character'
 import { lighting } from '../scene/draw'
 import type { View } from '../scene/iso'
-import { emitFurni, footprintOf, LIFT } from './render'
+import { footprintOf } from '@/furni/geometry'
+import { emitFurni, LIFT } from './render'
+import { surfaceDeco } from './surfaces'
 import type { RoomResident } from './resident'
-import { tilesOf, type Defs, type RoomShape } from './room'
-import { TILE, type FurniDef, type Placement, type Rot, type V2 } from './types'
+import { tilesOf, type Defs, type RoomShape } from '@/furni/grid'
+import { TILE, type FurniDef, type Placement, type Rot, type V2 } from '@/furni/types'
 
 /**
- * Tegner prøverommet: et diorama med to bakvegger, rutenettet på gulvet,
+ * Tegner ett beboerrom på nært hold: et diorama med to bakvegger, badet, rutenettet på gulvet,
  * møblene som står der, møbelet man holder, og beboeren.
  */
 export interface HeldFurni {
@@ -24,11 +28,24 @@ export interface HeldFurni {
 
 export interface RoomDrawState {
   room: RoomShape
+  /** Romnummeret avgjør hvilken side av korridoren rommet ligger på. */
+  bed: number
+  wall: WallId
+  floor: FloorId
   defs: Defs
   placements: Placement[]
   held: HeldFurni | null
   editing: boolean
   resident: RoomResident | null
+  style: FigureStyle
+  /** Fyret på Skarvøya svarer om natta. */
+  beacon: boolean
+  /** Sekunder siden noen begynte å signalisere med lampa: på og av tre ganger. */
+  signal: number | null
+  /** Uåpnede flytteesker ved døra. */
+  boxes: number
+  /** Sekunder siden noe gjorde beboeren glad, ellers `null`. */
+  joy: number | null
   minuteOfDay: number
   time: number
 }
@@ -76,25 +93,17 @@ const covers = (a: number[], b: number[]): number => {
   return w <= 0 || h <= 0 ? 0 : (w * h) / ((b[2] - b[0]) * (b[3] - b[1]) || 1)
 }
 
-export const RESIDENT_STYLE: FigureStyle = {
-  top: '#8E6F8B',
-  inner: '#F1E9DA',
-  trousers: '#6B6470',
-  skin: '#EDC3A2',
-  hair: '#D9D6D0',
-  hairStyle: 3,
-  accessory: 1,
-  staff: false,
-  garment: 'cardigan',
-  shoes: '#7A6652',
-  elderly: true,
-}
+/** Halve bredden av døråpningen, og hvor den er midt på veggen mot korridoren. */
+const DOOR_HALF = 0.475
+const doorCenter = (room: RoomShape): number => ((room.clear ?? [room.door]).reduce((n, t) => n + t[0] + 0.5, 0) / (room.clear?.length ?? 1)) * TILE
 
 function drawShell(sc: Scene, st: RoomDrawState): void {
   const { ctx, v } = sc
   const { room } = st
   const W = room.cols * TILE
   const D = room.rows * TILE
+  const north = st.bed % 2 === 1
+  const wallDeco = surfaceDeco(WALL_BY_ID[st.wall])
 
   // Myk skygge under dioramaet
   const [cx, cy] = P(v, W / 2, D / 2, -0.3)
@@ -110,13 +119,14 @@ function drawShell(sc: Scene, st: RoomDrawState): void {
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2)
   ctx.restore()
 
-  box(ctx, v, 0, 0, -0.2, W, D, 0.2, { top: '#D9B98C', left: '#A9824F', right: '#93703F' })
-  sc.floor(0, 0, W, D, planks())
+  const base = FLOOR_BY_ID[st.floor].base
+  box(ctx, v, 0, 0, -0.2, W, D, 0.2, { top: base, left: darken(base, 0.3), right: darken(base, 0.42) })
+  sc.floor(0, 0, W, D, surfaceDeco(FLOOR_BY_ID[st.floor]))
 
   if (st.editing) {
     // Rutenettet vises bare mens man møblerer
     onFloor(ctx, v, 0.004, () => {
-      ctx.strokeStyle = 'rgba(30,77,64,0.22)'
+      ctx.strokeStyle = 'rgba(30,77,64,0.24)'
       ctx.lineWidth = 2
       ctx.beginPath()
       for (let i = 1; i < room.cols; i++) {
@@ -130,61 +140,108 @@ function drawShell(sc: Scene, st: RoomDrawState): void {
       ctx.stroke()
     })
   }
-  // Dørmatta markerer ruta som må stå fri
+
+  // Dørmatta ligger der det må være fritt
+  const mid = doorCenter(room)
   onFloor(ctx, v, 0.005, () => {
-    const [dx, dy] = room.door
+    const x = mid * 100 - 44
+    const y = north ? D * 100 - 54 : 10
     ctx.fillStyle = '#8E7B63'
-    roundRect(ctx, dx * TILE * 100 + 6, dy * TILE * 100 + 9, 44, 52, 6)
+    roundRect(ctx, x, y, 88, 44, 6)
     ctx.fill()
     ctx.strokeStyle = 'rgba(40,30,20,0.3)'
     ctx.lineWidth = 3
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       ctx.beginPath()
-      ctx.moveTo(dx * TILE * 100 + 17 + i * 11, dy * TILE * 100 + 15)
-      ctx.lineTo(dx * TILE * 100 + 17 + i * 11, dy * TILE * 100 + 55)
+      ctx.moveTo(x + 9, y + 9 + i * 9)
+      ctx.lineTo(x + 79, y + 9 + i * 9)
       ctx.stroke()
     }
   })
 
-  // Bakveggene, med tykkelse
+  // Bakveggene, med tykkelse og veggen spilleren har valgt
   box(ctx, v, -T, -T, 0, W + T, T, WALL_H, { top: C.wallTop, left: C.wall, right: '#D2C6B0' })
   box(ctx, v, -T, -T, 0, T, D + T, WALL_H, { top: C.wallTop, left: '#D2C6B0', right: C.wallSide })
+  const shadeWall = (w: number, dark: number) => {
+    const gr = ctx.createLinearGradient(0, 0, 0, WALL_H * 100)
+    gr.addColorStop(0, `rgba(90,70,40,${0.12 + dark})`)
+    gr.addColorStop(0.55, `rgba(90,70,40,${dark})`)
+    ctx.fillStyle = gr
+    ctx.fillRect(0, 0, w, WALL_H * 100)
+    ctx.fillStyle = dark ? '#E4DCCB' : '#F1EBDD'
+    ctx.fillRect(0, zc(0.13), w, 13)
+    ctx.fillStyle = 'rgba(90,70,40,0.25)'
+    ctx.fillRect(0, zc(0.13), w, 2)
+  }
+  const clipped = (w: number, fn: () => void) => {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, w, WALL_H * 100)
+    ctx.clip()
+    fn()
+    ctx.restore()
+  }
   onPlaneY(ctx, v, 0, WALL_H, () => {
-    const gr = ctx.createLinearGradient(0, 0, 0, WALL_H * 100)
-    gr.addColorStop(0, 'rgba(120,96,60,0.12)')
-    gr.addColorStop(0.5, 'rgba(120,96,60,0)')
-    ctx.fillStyle = gr
-    ctx.fillRect(0, 0, W * 100, WALL_H * 100)
-    ctx.fillStyle = '#C6B79C'
-    ctx.fillRect(0, zc(0.11), W * 100, 11)
-    drawWindow(ctx, sc.L, sc.time, 95, zc(1.95), 110, 100, '#E7C9AE')
-    drawPicture(ctx, 232, zc(1.72), 30, 36, 2)
+    clipped(W * 100, () => wallDeco(ctx, W * 100, WALL_H * 100))
+    shadeWall(W * 100, 0)
+    if (north) drawWindow(ctx, sc.L, sc.time, 20, zc(1.95), 105, 100, '#E7C9AE', { fjord: true, beacon: st.beacon })
+    else {
+      // Døra ut til korridoren
+      const x = (mid - DOOR_HALF) * 100
+      ctx.fillStyle = C.white
+      ctx.fillRect(x - 8, zc(2.03), DOOR_HALF * 200 + 16, 203)
+      ctx.fillStyle = '#C99D6B'
+      ctx.fillRect(x, zc(1.95), DOOR_HALF * 200, 195)
+      ctx.strokeStyle = 'rgba(90,55,25,0.3)'
+      ctx.lineWidth = 2.5
+      ctx.strokeRect(x + 11, zc(1.86), DOOR_HALF * 200 - 22, 84)
+      ctx.strokeRect(x + 11, zc(0.92), DOOR_HALF * 200 - 22, 78)
+      ctx.fillStyle = '#E9C46A'
+      ctx.fillRect(x + DOOR_HALF * 200 - 13, zc(1.05), 8, 22)
+    }
   })
-  box(ctx, v, 0.85, 0, 0.9, 1.3, 0.12, 0.05, { top: C.white, left: '#E6DFD0', right: '#EFE8DA' })
+  if (north) box(ctx, v, 0.1, 0, 0.9, 1.25, 0.12, 0.05, { top: C.white, left: '#E6DFD0', right: '#EFE8DA' })
   onPlaneX(ctx, v, 0, WALL_H, () => {
-    const gr = ctx.createLinearGradient(0, 0, 0, WALL_H * 100)
-    gr.addColorStop(0, 'rgba(100,80,50,0.14)')
-    gr.addColorStop(0.6, 'rgba(100,80,50,0.02)')
-    ctx.fillStyle = gr
-    ctx.fillRect(0, 0, D * 100, WALL_H * 100)
-    ctx.fillStyle = '#B9AA8E'
-    ctx.fillRect(0, zc(0.11), D * 100, 11)
-    // Døra ut til korridoren
-    const y0 = room.door[1] * TILE * 100 - 8
-    ctx.fillStyle = C.white
-    ctx.fillRect(y0 - 7, zc(2.02), 100, 202)
-    ctx.fillStyle = '#C99D6B'
-    ctx.fillRect(y0, zc(1.95), 86, 195)
-    ctx.strokeStyle = 'rgba(90,55,25,0.3)'
-    ctx.lineWidth = 2.5
-    ctx.strokeRect(y0 + 9, zc(1.86), 68, 84)
-    ctx.strokeRect(y0 + 9, zc(0.92), 68, 80)
-    ctx.fillStyle = '#E9C46A'
-    ctx.fillRect(y0 + 70, zc(1.05), 8, 22)
-    drawPicture(ctx, 120, zc(1.7), 46, 34, 0)
-    drawPicture(ctx, 186, zc(1.62), 26, 32, 1)
+    clipped(D * 100, () => wallDeco(ctx, D * 100, WALL_H * 100))
+    shadeWall(D * 100, 0.07)
+    drawPicture(ctx, 250, zc(1.72), 48, 36, st.bed)
+    drawPicture(ctx, 318, zc(1.62), 27, 33, st.bed + 1)
   })
+
+  drawBath(sc, W - BATH, north ? 0 : D - BATH, north, st.bed % 2 ? '#C9A0A8' : '#8FB3A2')
+  for (const deco of sc.wallDecor) deco()
+  sc.wallDecor.length = 0
+
+  // Veggene foran er skåret helt ned; på nordrom er det en åpning der døra er
+  const low = 0.16
+  const color = WALL_BY_ID[st.wall].base
+  sc.box(W - 0.05, 0, 0, 0.05, D, low, color, { bias: 0.02 })
+  if (north) {
+    sc.box(0, D - 0.05, 0, mid - DOOR_HALF, 0.05, low, color, { bias: 0.02 })
+    sc.box(mid + DOOR_HALF, D - 0.05, 0, W - mid - DOOR_HALF, 0.05, low, color, { bias: 0.02 })
+  } else sc.box(0, D - 0.05, 0, W, 0.05, low, color, { bias: 0.02 })
 }
+
+/** Flytteeske. Et rekvisitt i historien, ikke et møbel man eier. */
+const eske = (w: number, h: number, tape: string): FurniDef => ({
+  id: 'rekvisitt.eske',
+  name: 'Eske',
+  family: 'felles',
+  kind: 'pynt',
+  size: [1, 1],
+  height: h,
+  palette: { card: '#C9A06C', tape },
+  parts: [
+    { t: 'box', at: [0, 0, 0], size: [w, w * 0.8, h], color: '$card', front: { k: 'panel', margin: 5, line: 'rgba(90,60,25,0.25)' }, right: { k: 'panel', margin: 5, line: 'rgba(90,60,25,0.25)' } },
+    { t: 'box', at: [w / 2 - 0.035, 0, h], size: [0.07, w * 0.8, 0.004], color: '$tape', bias: 0.01 },
+    { t: 'box', at: [w / 2 - 0.035, w * 0.8, h - 0.12], size: [0.07, 0.004, 0.12], color: '$tape', bias: 0.02 },
+  ],
+})
+const ESKER: [def: FurniDef, dx: number, dy: number][] = [
+  [eske(0.62, 0.46, '#E8D9BD'), 0, 0],
+  [eske(0.5, 0.36, '#C2566A'), 0.08, 0.62],
+  [eske(0.4, 0.28, '#E8D9BD'), 0.66, 0.36],
+]
 
 function highlightTiles(sc: Scene, tiles: V2[], fill: string, stroke: string): void {
   for (const [x, y] of tiles) {
@@ -192,7 +249,7 @@ function highlightTiles(sc: Scene, tiles: V2[], fill: string, stroke: string): v
   }
 }
 
-function addResident(sc: Scene, r: RoomResident, time: number): void {
+function addResident(sc: Scene, r: RoomResident, style: FigureStyle, time: number): void {
   const { ctx, v } = sc
   if (r.pose === 'ligger') {
     const hx = r.x + r.head[0] * 0.78
@@ -201,11 +258,11 @@ function addResident(sc: Scene, r: RoomResident, time: number): void {
       const [sx, sy] = P(v, hx, hy, r.z + 0.06)
       ctx.beginPath()
       ctx.arc(sx, sy - v.tw * 0.035, v.tw * 0.125, 0, Math.PI * 2)
-      ctx.fillStyle = RESIDENT_STYLE.hair
+      ctx.fillStyle = style.hair
       ctx.fill()
       ctx.beginPath()
       ctx.arc(sx + v.tw * 0.015, sy + v.tw * 0.02, v.tw * 0.105, 0, Math.PI * 2)
-      ctx.fillStyle = RESIDENT_STYLE.skin
+      ctx.fillStyle = style.skin
       ctx.fill()
     })
     return
@@ -219,7 +276,7 @@ function addResident(sc: Scene, r: RoomResident, time: number): void {
       ctx.fillStyle = 'rgba(28,37,38,0.18)'
       ctx.fill()
     }
-    drawFigure(ctx, v, RESIDENT_STYLE, {
+    drawFigure(ctx, v, style, {
       sx,
       sy,
       flip: r.flip,
@@ -236,6 +293,28 @@ function addResident(sc: Scene, r: RoomResident, time: number): void {
       anim: null,
     })
   })
+}
+
+/** Små hjerter som stiger opp når beboeren blir glad. */
+function drawJoy(ctx: Ctx, v: View, r: RoomResident, t: number): void {
+  const lying = r.pose === 'ligger'
+  const [x, y] = P(v, r.x + (lying ? r.head[0] * 0.78 : 0), r.y + (lying ? r.head[1] * 0.78 : 0), r.z + (lying ? 0.35 : 1.35))
+  for (let i = 0; i < 7; i++) {
+    const age = t - i * 0.45
+    if (age < 0 || age > 2.6) continue
+    const k = age / 2.6
+    const s = v.tw * (0.09 + 0.05 * (i % 3)) * Math.min(1, age * 5)
+    const px = x + Math.sin(age * 2.4 + i * 2) * v.tw * 0.14 + ((i % 3) - 1) * v.tw * 0.18
+    const py = y - k * v.tw * 1.1
+    ctx.globalAlpha = Math.min(1, (1 - k) * 1.6)
+    ctx.fillStyle = ['#D9534F', '#E9897A', '#E9C46A'][i % 3]
+    ctx.beginPath()
+    ctx.moveTo(px, py + s * 0.8)
+    ctx.bezierCurveTo(px - s * 1.5, py - s * 0.25, px - s * 0.65, py - s * 1.25, px, py - s * 0.4)
+    ctx.bezierCurveTo(px + s * 0.65, py - s * 1.25, px + s * 1.5, py - s * 0.25, px, py + s * 0.8)
+    ctx.fill()
+  }
+  ctx.globalAlpha = 1
 }
 
 export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, st: RoomDrawState, light: HTMLCanvasElement, lctx: Ctx): View {
@@ -279,12 +358,21 @@ export function drawRoom(ctx: Ctx, width: number, height: number, dpr: number, s
     emitFurni(sc, def, p.x * TILE, p.y * TILE, p.rot, { alpha })
   }
   if (held && heldDef) emitFurni(sc, heldDef, held.x * TILE, held.y * TILE, held.rot, { alpha: 0.82 })
-  if (r) addResident(sc, r, st.time)
+  if (r) addResident(sc, r, st.style, st.time)
+  // Eskene står innenfor døra til de er pakket ut
+  const [bx, by] = st.bed % 2 === 1 ? [2 * TILE + 0.02, 4 * TILE - 0.3] : [2 * TILE, TILE * 0.4]
+  for (const [def, dx, dy] of ESKER.slice(0, st.boxes)) emitFurni(sc, def, bx + dx, by + dy, 0)
+
+  if (st.signal !== null && st.signal < 4.2) {
+    const on = [0.3, 1.6, 2.9].some((t) => st.signal! > t && st.signal! < t + 0.8)
+    for (const lamp of sc.lamps) lamp.power *= on ? 1.25 : 0.06
+  }
 
   // Taklyset er dempet om kvelden, så lampene man setter ut faktisk betyr noe.
   sc.pendants.push({ x: (st.room.cols * TILE) / 2, y: (st.room.rows * TILE) / 2, on: 0.3 })
   sc.flush()
   drawPendants(sc)
   applyLighting(sc, light, lctx)
+  if (r && st.joy !== null) drawJoy(ctx, v, r, st.joy)
   return v
 }

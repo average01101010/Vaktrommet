@@ -29,6 +29,7 @@ import type {
 import { postDueFollowUps, spawnDilemma } from './dilemmas'
 import { maxSkillLevelFor, modifiersFor, offlineCapHours, slotsFor, tierFor } from './modifiers'
 import { computeDemand, syncResidents } from './residents'
+import { defaultHome, defaultStories, settleStoryResidents } from './rooms'
 import { pick, randInt, seedFrom } from './rng'
 import { starterStaff } from './staffFactory'
 import { hourlyAbsence } from './absence'
@@ -49,7 +50,7 @@ import {
 } from './time'
 
 /** Versjon av lagringsformatet. Økes når GameState endrer form – se engine/migrate. */
-export const STATE_VERSION = 9
+export const STATE_VERSION = 10
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
@@ -136,6 +137,8 @@ export function createInitialState(nowMs: number, seed: number = nowMs): GameSta
     },
     upgrades: emptyUpgradeLevels(),
     house: emptyHouse(),
+    home: defaultHome(),
+    stories: defaultStories(),
     tier: 0,
     dilemmas: {
       active: [{ uid: 1, defId: 'kaffekasse', postedAt: 0, tilt: -2 }],
@@ -175,6 +178,7 @@ export function createInitialState(nowMs: number, seed: number = nowMs): GameSta
     eventCounter: 0,
   }
   syncResidents(state, modifiersFor(state), true)
+  settleStoryResidents(state)
   return state
 }
 

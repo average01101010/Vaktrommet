@@ -1,6 +1,8 @@
 import { drawFigure } from '../scene/character'
 import { lighting } from '../scene/draw'
 import type { View } from '../scene/iso'
+import { WALL_BY_ID } from '@/furni/surfaces'
+import { surfaceDeco } from '../furni/surfaces'
 import { WARD_LOOKS, type WardLook } from '../scene/layout'
 import { DOOR_W, type FloorPlan, type PlanRoom, type Pt } from './floorPlan'
 import type { LampState, PlanFigure } from './planAgents'
@@ -29,6 +31,8 @@ export interface PlanDrawState {
   time: number
   /** Rom med en sak på korktavla. */
   flagged: ReadonlySet<string>
+  /** Rom der en hovedperson har noe å fortelle. */
+  hearts: ReadonlySet<string>
   /** Antall lapper på korktavla. */
   notes: number
   selected: string | null
@@ -158,8 +162,18 @@ function drawBackWalls(sc: Scene, plan: FloorPlan, look: WardLook): void {
     // Hvert rom har sin egen veggfarge over en felles fotlist
     for (const r of plan.rooms) {
       if (r.side !== 'nord' || r.kind === 'tomt') continue
-      const tint = r.kind === 'kjokken' ? '#EEF1EC' : r.kind === 'beboer' ? ['#F7F0E3', '#F4EDE6', '#F1EEE2', '#F6ECDD'][(r.bed ?? 0) % 4] : blend('#F7F0E3', look.dado, 0.16)
-      ctx.fillStyle = tint
+      if (r.design) {
+        // Beboerrommene har veggen spilleren har valgt.
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(r.x * 100, 0, r.w * 100, WALL_H * 100)
+        ctx.clip()
+        ctx.translate(r.x * 100, 0)
+        surfaceDeco(WALL_BY_ID[r.design.wall])(ctx, r.w * 100, WALL_H * 100)
+        ctx.restore()
+        continue
+      }
+      ctx.fillStyle = r.kind === 'kjokken' ? '#EEF1EC' : blend('#F7F0E3', look.dado, 0.16)
       ctx.fillRect(r.x * 100, 0, r.w * 100, WALL_H * 100)
       if (r.kind === 'kjokken') {
         // Fliser over kjøkkenbenken
@@ -275,6 +289,8 @@ function glass(sc: Scene, x0: number, x1: number, y: number): void {
 function addWalls(sc: Scene, plan: FloorPlan, look: WardLook): void {
   const cream = '#F1E9DA'
   const dado = blend(look.dado, '#F1E9DA', 0.15)
+  // Siden av skilleveggen man ser, hører til rommet øst for den.
+  const inner = (r: PlanRoom) => (r.design ? WALL_BY_ID[r.design.wall].base : cream)
   const c = plan.corridor
   for (const r of plan.rooms) {
     if (r.kind === 'tomt') continue
@@ -285,7 +301,7 @@ function addWalls(sc: Scene, plan: FloorPlan, look: WardLook): void {
       // Lav vegg mot korridoren, med håndlist
       wall(sc, r.x, dy, a, dy, LOW, dado, C.oak)
       wall(sc, b, dy, r.x + r.w, dy, LOW, dado, C.oak)
-      if (r.x > 0) slopedPartition(sc, r.x, r.y, r.y + r.h, cream)
+      if (r.x > 0) slopedPartition(sc, r.x, r.y, r.y + r.h, inner(r))
     } else {
       const common = r.kind !== 'beboer'
       const color = common ? C.tealDark : cream
@@ -295,7 +311,7 @@ function addWalls(sc: Scene, plan: FloorPlan, look: WardLook): void {
         glass(sc, r.x + 0.06, a, dy)
         glass(sc, b, r.x + r.w - 0.06, dy)
       }
-      if (r.x > 0) wall(sc, r.x, r.y, r.x, r.y + r.h, MID, cream, null)
+      if (r.x > 0) wall(sc, r.x, r.y, r.x, r.y + r.h, MID, inner(r), null)
       // Ytterveggen foran er skåret helt ned
       wall(sc, r.x, r.y + r.h - T / 2, r.x + r.w, r.y + r.h - T / 2, 0.2, cream, null)
     }
@@ -358,12 +374,16 @@ function addDoors(sc: Scene, plan: FloorPlan, look: WardLook): void {
 // Figurer, lamper og lys
 // ---------------------------------------------------------------------------
 
-const figureDepth = (f: PlanFigure): number => f.x + f.y + (f.pose === 'ligger' ? 0.45 : f.pose === 'sitter' ? 0.12 : 0.03)
+/** Hvor langt fra midten av kroppen hodet er når noen ligger. */
+const HEAD_REACH = 0.78
+
+const figureDepth = (f: PlanFigure): number =>
+  f.pose === 'ligger' ? f.x + f.y + (f.head[0] + f.head[1]) * HEAD_REACH + f.lift : f.x + f.y + (f.pose === 'sitter' ? f.lift : 0.03)
 
 function drawOneFigure(ctx: Ctx, v: View, f: PlanFigure, time: number): void {
   if (f.pose === 'ligger') {
     // Under dyna: en kul i senga og hodet på puta.
-    const [hx, hy] = P(v, f.x, f.y - 0.62, 0.6)
+    const [hx, hy] = P(v, f.x + f.head[0] * HEAD_REACH, f.y + f.head[1] * HEAD_REACH, f.z + 0.06)
     ctx.beginPath()
     ctx.arc(hx, hy - v.tw * 0.035, v.tw * 0.125, 0, Math.PI * 2)
     ctx.fillStyle = f.style.hair
@@ -375,7 +395,7 @@ function drawOneFigure(ctx: Ctx, v: View, f: PlanFigure, time: number): void {
     return
   }
   const sitting = f.pose === 'sitter'
-  const [sx, sy] = P(v, f.x, f.y, sitting ? 0.42 : 0)
+  const [sx, sy] = P(v, f.x, f.y, sitting ? f.z : 0)
   if (!sitting) {
     const [fx, fy] = P(v, f.x, f.y, 0)
     ctx.beginPath()
@@ -503,6 +523,32 @@ export function applyLighting(sc: Scene, canvas: HTMLCanvasElement, lc: Ctx): vo
   ctx.restore()
 }
 
+/** Snakkeboble med hjerte: noen vil fortelle deg noe. */
+function drawHeart(ctx: Ctx, v: View, x: number, y: number): void {
+  const s = Math.max(24, Math.min(46, v.tw * 0.86))
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.fillStyle = 'rgba(28,37,38,0.2)'
+  roundRect(ctx, -s / 2 + 2, -s / 2 + 3, s, s * 0.86, s * 0.28)
+  ctx.fill()
+  ctx.fillStyle = '#FFFDF8'
+  roundRect(ctx, -s / 2, -s / 2, s, s * 0.86, s * 0.28)
+  ctx.fill()
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.13, s * 0.34)
+  ctx.lineTo(0, s * 0.56)
+  ctx.lineTo(s * 0.13, s * 0.34)
+  ctx.fill()
+  const h = s * 0.25
+  ctx.fillStyle = '#D9534F'
+  ctx.beginPath()
+  ctx.moveTo(0, h * 0.75)
+  ctx.bezierCurveTo(-h * 1.5, -h * 0.25, -h * 0.65, -h * 1.25, 0, -h * 0.42)
+  ctx.bezierCurveTo(h * 0.65, -h * 1.25, h * 1.5, -h * 0.25, 0, h * 0.75)
+  ctx.fill()
+  ctx.restore()
+}
+
 /** Ringesnorer og lapper: det spilleren skal legge merke til, tegnet oppå alt annet. */
 function drawSignals(sc: Scene, st: PlanDrawState): void {
   const { ctx, v } = sc
@@ -535,7 +581,8 @@ function drawSignals(sc: Scene, st: PlanDrawState): void {
       ctx.fillStyle = `rgb(${col})`
       ctx.fill()
     }
-    if (st.flagged.has(r.id)) {
+    if (st.hearts.has(r.id)) drawHeart(ctx, v, ...P(v, r.x + r.w / 2, r.y + r.h / 2, 1.95 + Math.sin(st.time * 2.2) * 0.08))
+    else if (st.flagged.has(r.id)) {
       const [px, py] = P(v, r.x + r.w / 2, r.y + r.h / 2, 1.7 + Math.sin(st.time * 2.4) * 0.07)
       const s = Math.max(15, v.tw * 0.6)
       ctx.save()
@@ -654,7 +701,7 @@ export class PlanRenderer {
     if (wanted === this.step) this.stepAt = now
     // Himmelen i vinduene, klokka og dekketøyet følger tida i grove trinn.
     const bucket = Math.floor(st.minuteOfDay / 30)
-    const key = `${plan.wardType}|${plan.beds}|${this.step}|${bucket}|${mealNow(st.minuteOfDay)}|${st.notes}`
+    const key = `${plan.wardType}|${plan.beds}|${plan.signature}|${this.step}|${bucket}|${mealNow(st.minuteOfDay)}|${st.notes}`
     if (key !== this.key || !this.sc) {
       this.key = key
       this.build(plan, st, this.step, st.minuteOfDay)

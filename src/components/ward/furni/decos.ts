@@ -1,6 +1,6 @@
 import { roundRect } from '../scene/iso'
 import type { Deco } from '../plan/planKit'
-import type { DecoSpec } from './types'
+import type { DecoSpec } from '@/furni/types'
 
 /**
  * Dekoren en oppskrift kan sette på en flate. Utvalget er fast og navngitt,
@@ -175,6 +175,76 @@ const MAKERS: Record<string, Maker> = {
       c.lineTo(x, h)
     }
     c.stroke()
+  },
+  /** Kakler med fuger. */
+  tilework: (p, col) => (c, w, h) => {
+    const s = num(p.size, 14)
+    c.strokeStyle = col(p.line, 'rgba(255,255,255,0.35)')
+    c.lineWidth = 1.6
+    for (let y = 2; y < h - 2; y += s) for (let x = 2; x < w - 2; x += s) c.strokeRect(x, y, Math.min(s, w - 2 - x), Math.min(s, h - 2 - y))
+  },
+  /** Ovnsdør med glør bak glasset. */
+  fire: () => (c, w, h) => {
+    c.fillStyle = '#2A2622'
+    roundRect(c, 3, 3, w - 6, h - 6, 5)
+    c.fill()
+    const g = c.createLinearGradient(0, h, 0, 0)
+    g.addColorStop(0, '#FFD27A')
+    g.addColorStop(0.45, '#F08A3C')
+    g.addColorStop(1, 'rgba(160,50,30,0.2)')
+    c.fillStyle = g
+    c.beginPath()
+    c.moveTo(7, h - 7)
+    c.quadraticCurveTo(w * 0.2, h * 0.45, w * 0.32, h * 0.62)
+    c.quadraticCurveTo(w * 0.45, h * 0.1, w * 0.56, h * 0.55)
+    c.quadraticCurveTo(w * 0.72, h * 0.3, w - 7, h - 7)
+    c.fill()
+  },
+  /** Pianotangenter, sett rett ovenfra eller forfra. */
+  keys: () => (c, w, h) => {
+    c.fillStyle = '#FBF8F1'
+    c.fillRect(2, 2, w - 4, h - 4)
+    const n = Math.max(7, Math.round(w / 7))
+    const k = (w - 4) / n
+    c.fillStyle = 'rgba(40,34,28,0.35)'
+    for (let i = 1; i < n; i++) c.fillRect(2 + i * k - 0.6, 2, 1.2, h - 4)
+    c.fillStyle = '#23201D'
+    for (let i = 1; i < n; i++) if (![0, 3].includes(i % 7)) c.fillRect(2 + i * k - k * 0.28, 2, k * 0.56, (h - 4) * 0.58)
+  },
+  /** Urskive med visere. */
+  clock: (p, col) => (c, w, h) => {
+    const r = Math.min(w, h) * 0.4
+    c.fillStyle = col(p.color, '#FBF8F1')
+    c.beginPath()
+    c.arc(w / 2, h / 2, r, 0, Math.PI * 2)
+    c.fill()
+    c.strokeStyle = col(p.rim, '#C9A24A')
+    c.lineWidth = 2.5
+    c.stroke()
+    c.strokeStyle = '#2A2622'
+    c.lineWidth = 2
+    c.beginPath()
+    c.moveTo(w / 2, h / 2)
+    c.lineTo(w / 2 - r * 0.42, h / 2 - r * 0.3)
+    c.moveTo(w / 2, h / 2)
+    c.lineTo(w / 2 + r * 0.12, h / 2 - r * 0.72)
+    c.stroke()
+  },
+  /** Glassdør med pendel. */
+  pendulum: (p, col) => (c, w, h) => {
+    c.fillStyle = 'rgba(30,20,12,0.45)'
+    roundRect(c, 6, 8, w - 12, h - 16, 4)
+    c.fill()
+    c.strokeStyle = col(p.color, '#D8B45A')
+    c.lineWidth = 2
+    c.beginPath()
+    c.moveTo(w / 2, 12)
+    c.lineTo(w / 2, h * 0.66)
+    c.stroke()
+    c.fillStyle = col(p.color, '#D8B45A')
+    c.beginPath()
+    c.arc(w / 2, h * 0.7, Math.min(6, w * 0.16), 0, Math.PI * 2)
+    c.fill()
   },
   /** Årringer og bordskjøter i en treplate. */
   grain: (p, col) => (c, w, h) => {

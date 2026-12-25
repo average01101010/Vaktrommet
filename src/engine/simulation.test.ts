@@ -226,7 +226,8 @@ describe('beboere og behov', () => {
     expect(totals.discharged).toBeGreaterThan(BALANCE.baseBeds)
     expect(state.residents).toHaveLength(BALANCE.baseBeds)
     const startIds = new Set(s.residents.map((r) => r.id))
-    expect(state.residents.every((r) => !startIds.has(r.id))).toBe(true)
+    // Alle er byttet ut, bortsett fra hovedpersonene, som bor fast.
+    expect(state.residents.every((r) => !startIds.has(r.id) || r.story)).toBe(true)
     expect(state.residents.every((r) => r.dischargeAt > state.minute)).toBe(true)
     expect(computeDemand(state, 'dag', mods(state))).not.toEqual(computeDemand(s, 'dag', mods(s)))
   })
@@ -602,7 +603,7 @@ describe('avdelingsrotasjon', () => {
     if (!r.ok) throw new Error(r.reason)
     const allowed = Object.keys(WARD_TYPES.demens.profileWeights)
     expect(r.state.residents).toHaveLength(BALANCE.baseBeds)
-    expect(r.state.residents.every((x) => allowed.includes(x.profile))).toBe(true)
+    expect(r.state.residents.every((x) => x.story || allowed.includes(x.profile))).toBe(true)
     expect(r.state.residents.filter((x) => x.profile === 'kognitiv').length).toBeGreaterThanOrEqual(3)
     const m = mods(r.state)
     expect(m.demandMult.natt).toBeCloseTo(1.15)
@@ -1184,13 +1185,14 @@ describe('takkekort ved utskrivning', () => {
   const dischargeSoon = (trivsel: number): GameState => {
     const s = fresh()
     s.ward.trivsel = trivsel
-    s.residents[0].dischargeAt = 60
+    // Rom 1 er Astrids; hun skrives aldri ut.
+    s.residents[1].dischargeAt = 60
     return s
   }
 
   it('høy trivsel ved utskrivning gir takkekort og +10 % trivselsmål i 4 timer', () => {
     const s = dischargeSoon(92)
-    const name = s.residents[0].name
+    const name = s.residents[1].name
     const { state, totals } = simulate(s, 60)
     expect(totals.thanks).toBe(1)
     expect(state.thanks.total).toBe(1)
@@ -1220,7 +1222,7 @@ describe('takkekort ved utskrivning', () => {
     let s = fresh()
     for (let i = 0; i < 9; i++) {
       s.ward.trivsel = 95
-      s.residents[0].dischargeAt = s.minute + 60
+      s.residents[1].dischargeAt = s.minute + 60
       s = simulate(s, 60).state
     }
     expect(s.thanks.total).toBe(9)

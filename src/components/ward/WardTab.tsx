@@ -4,6 +4,9 @@ import { WARD_TYPE_ORDER, WARD_TYPES } from '@/data/wards'
 import { avvikCloseCost, canRotate } from '@/engine/actions'
 import { avvikCheckStatus } from '@/engine/avvik'
 import { DILEMMA_BY_ID } from '@/data/dilemmas'
+import { STORIES, STORY_ORDER } from '@/data/stories'
+import { chapterWishMet } from '@/engine/home'
+import { storyPhase } from '@/engine/rooms'
 import { SYNERGY_BY_ID } from '@/data/synergies'
 import { tierProgress } from '@/engine/modifiers'
 import { dayNumber, formatClock, minutesLeftInShift, gameMinutesToRealMs, shiftProgress, getTimeInfo, weekdayName } from '@/engine/time'
@@ -25,7 +28,8 @@ import type { SceneNote } from './scene/layout'
 import { WardScene } from './WardScene'
 import { WardMap } from './WardMap'
 import { RoomSheet } from './RoomSheet'
-import { ProtoRoom } from './ProtoRoom'
+import { RoomStudio } from './RoomStudio'
+import { StoryCard } from './StoryCard'
 import type { PlanRoom } from './plan/floorPlan'
 
 const SHIFT_ICON: Record<ShiftId, IconName> = { dag: 'sol', aften: 'kveld', natt: 'mane' }
@@ -59,7 +63,9 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   const [showRotation, setShowRotation] = useState(false)
   const [showAvvik, setShowAvvik] = useState(false)
   // Kartet over hele avdelingen er utgangspunktet; vaktrommet er nærbildet.
-  const [view, setView] = useState<'kart' | 'vaktrom' | 'prove'>('kart')
+  const [view, setView] = useState<'kart' | 'vaktrom'>('kart')
+  /** Romnummeret som innredes akkurat nå. */
+  const [studio, setStudio] = useState<number | null>(null)
   const [room, setRoom] = useState<PlanRoom | null>(null)
   const [followed, setFollowed] = useState<string | null>(null)
   const openStatus = avvikCheckStatus(game.ward.openAvvik)
@@ -87,13 +93,18 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
   )
 
   const mapResidents = useMemo(
-    () => game.residents.map((r) => ({ id: r.id, name: r.name, room: r.room, profile: r.profile })),
+    () => game.residents.map((r) => ({ id: r.id, name: r.name, room: r.room, profile: r.profile, story: r.story })),
     [game.residents],
   )
   const staffNames = useMemo(() => Object.fromEntries(ev.present.map((id) => [id, game.staff[id].name])), [ev.present, game.staff])
   const flaggedRooms = useMemo(
     () => game.dilemmas.active.flatMap((a) => (a.subject ? [a.subject.room] : [])),
     [game.dilemmas.active],
+  )
+  // Hovedpersoner som har noe å fortelle, eller som venter på å få se rommet.
+  const heartRooms = useMemo(
+    () => STORY_ORDER.filter((id) => storyPhase(game, id) === 'ny' || chapterWishMet(game, id)).map((id) => STORIES[id].room),
+    [game.stories, game.minute, game.home.rooms],
   )
   const followedName = followed
     ? followed.startsWith('b')
@@ -120,11 +131,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               shift === 'dag' ? 'bg-[#FBF7EE]' : shift === 'aften' ? 'bg-[#F6E8D6]' : 'bg-[#DCDDE6]',
             )}
           />
-          {view === 'prove' ? (
-            <div className="relative">
-              <ProtoRoom minute={game.minute} lastTickAt={game.lastTickAt} />
-            </div>
-          ) : view === 'kart' ? (
+          {view === 'kart' ? (
             <WardMap
               className="relative aspect-[10/8] w-full sm:aspect-[10/7]"
               minute={game.minute}
@@ -137,6 +144,8 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               coverage={ev.coverage}
               avgStress={avgStress}
               flaggedRooms={flaggedRooms}
+              heartRooms={heartRooms}
+              rooms={game.home.rooms}
               notes={game.dilemmas.active.length}
               selected={room?.id ?? null}
               followed={followedName ? followed : null}
@@ -179,7 +188,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           </div>
           <div className="absolute top-11 left-2.5 flex flex-col items-start gap-1.5 sm:top-12 sm:left-3">
             <div className="flex rounded-full bg-papir/92 p-0.5 text-[11.5px] font-extrabold shadow-kort backdrop-blur" role="tablist" aria-label="Visning">
-              {(['kart', 'vaktrom', 'prove'] as const).map((id) => (
+              {(['kart', 'vaktrom'] as const).map((id) => (
                 <button
                   key={id}
                   role="tab"
@@ -187,7 +196,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
                   onClick={() => setView(id)}
                   className={cx('rounded-full px-2.5 py-1 transition-colors', view === id ? 'bg-skog text-white' : 'text-blekk-2')}
                 >
-                  {id === 'kart' ? 'Avdelingen' : id === 'vaktrom' ? 'Vaktrommet' : 'Prøverom'}
+                  {id === 'kart' ? 'Avdelingen' : 'Vaktrommet'}
                 </button>
               ))}
             </div>
@@ -200,7 +209,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
               </button>
             )}
           </div>
-          {view !== 'prove' && ev.present.length === 0 && (
+          {ev.present.length === 0 && (
             <button
               onClick={onGoToRoster}
               className="absolute inset-x-6 bottom-8 animate-inn rounded-2xl bg-fare px-4 py-2.5 text-center text-[13px] font-bold text-white shadow-loft"
@@ -209,7 +218,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
             </button>
           )}
           {/* Framdrift i vakta */}
-          <div className={cx('pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-papir/95 to-papir/0 px-3 pt-5 pb-2', view === 'prove' && 'hidden')}>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-papir/95 to-papir/0 px-3 pt-5 pb-2">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-blekk/10">
               <div className="h-full rounded-full bg-skog transition-[width] duration-1000 ease-linear" style={{ width: `${shiftProgress(live) * 100}%` }} />
             </div>
@@ -217,6 +226,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           </div>
         </div>
 
+        <StoryCard onOpen={setStudio} className="lg:hidden" />
         <OnboardingCard onNavigate={goTo} className="lg:hidden" />
 
         {/* ---- Nøkkeltall ---- */}
@@ -307,6 +317,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
       </div>
 
       <div className="min-w-0 space-y-4">
+        <StoryCard onOpen={setStudio} className="max-lg:hidden" />
         <OnboardingCard onNavigate={goTo} className="hidden lg:block" />
 
         <MorgenkaffeCard />
@@ -385,6 +396,17 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           )}
         </div>
         <AvvikSheet open={showAvvik} onClose={() => setShowAvvik(false)} />
+      {studio !== null && (
+        <RoomStudio
+          key={studio}
+          bed={studio}
+          onClose={() => setStudio(null)}
+          onShop={() => {
+            setStudio(null)
+            onNavigate('tilsyn')
+          }}
+        />
+      )}
       <RoomSheet
         room={room}
         onClose={() => setRoom(null)}
@@ -393,6 +415,7 @@ export function WardTab({ onGoToRoster, onNavigate }: { onGoToRoster: () => void
           setFollowed(key)
         }}
         onEnterVaktrom={() => setView('vaktrom')}
+        onFurnish={setStudio}
         onOpenAvvik={() => setShowAvvik(true)}
         onNavigate={onNavigate}
       />

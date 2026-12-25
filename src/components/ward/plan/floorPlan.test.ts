@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { FURNI } from '@/furni/catalog'
+import { standardDesign } from '@/furni/designs'
+import { blockedTiles } from '@/furni/grid'
+import { TILE } from '@/furni/types'
 import type { AgentInput } from '../scene/agents'
 import { bedRoomId, buildFloorPlan, MAX_BEDS, roomAt, routeBetween, type PlanRoom } from './floorPlan'
 import { mealAt, nextMeal, PlanCrowd, type PlanContext, type PlanResidentInput } from './planAgents'
@@ -46,14 +50,34 @@ describe('planløsningen', () => {
     const from = plan.byId[bedRoomId(1)]
     const to = plan.byId.spisestue
     const path = routeBetween(plan, from.spots.seng, from.id, to.spots.sete1, to.id)
-    expect(path).toHaveLength(5)
-    // De to midterste punktene ligger i korridoren.
-    for (const [, y] of path.slice(1, 3)) {
-      expect(y).toBeGreaterThan(plan.corridor.y)
-      expect(y).toBeLessThan(plan.corridor.y + plan.corridor.h)
-    }
     expect(path.at(-1)).toEqual(to.spots.sete1)
-    expect(routeBetween(plan, from.spots.seng, from.id, from.spots.stol, from.id)).toEqual([from.spots.stol])
+    // Veien går gjennom begge dørene, via korridoren.
+    const inCorridor = path.filter(([, y]) => y > plan.corridor.y && y < plan.corridor.y + plan.corridor.h)
+    expect(inCorridor).toHaveLength(2)
+    expect(inCorridor[0][0]).toBeCloseTo(from.door[0])
+    expect(inCorridor[1][0]).toBeCloseTo(to.door[0])
+  })
+
+  it('går rundt møblene i beboerrommene, aldri gjennom dem', () => {
+    const plan = buildFloorPlan('sykehjem', 14)
+    for (const r of plan.rooms.filter((x) => x.kind === 'beboer')) {
+      const blocked = blockedTiles(r.design!.placements, FURNI)
+      for (const [from, to] of [[r.spots.seng, r.spots.stol], [r.spots.stol, r.spots.seng], [r.spots.inne, r.door]]) {
+        for (const [x, y] of r.guide!.walk(from as [number, number], to as [number, number])) {
+          const tile = `${Math.floor((x - r.x) / TILE)},${Math.floor((y - r.y) / TILE)}`
+          expect(blocked.has(tile), `${r.id} ${tile}`).toBe(false)
+        }
+      }
+    }
+  })
+
+  it('følger det spilleren setter ut: flyttes senga, legger beboeren seg der den står nå', () => {
+    const design = standardDesign(1)
+    const moved = { ...design, placements: design.placements.filter((p) => p.id === 'kommunal.seng').map((p) => ({ ...p, x: 0, y: 0 })) }
+    const before = buildFloorPlan('sykehjem', 8, { 1: design })
+    const after = buildFloorPlan('sykehjem', 8, { 1: moved })
+    expect(after.byId.rom1.spots.seng[0]).toBeLessThan(before.byId.rom1.spots.seng[0])
+    expect(after.signature).not.toBe(before.signature)
   })
 })
 

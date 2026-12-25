@@ -1,6 +1,9 @@
 import type { FurniDef, FurniFamily } from '../types'
+import { ASTRID } from './astrid'
 import { BESTEMOR } from './bestemor'
 import { FURU } from './furu'
+import { KOMMUNAL } from './kommunal'
+import { SAER } from './saer'
 import { TEAK } from './teak'
 
 /** Ting som passer i alle rom, uansett stil. */
@@ -39,7 +42,7 @@ const FELLES: FurniDef[] = [
   },
 ]
 
-export const CATALOG: FurniDef[] = [...FURU, ...TEAK, ...BESTEMOR, ...FELLES]
+export const CATALOG: FurniDef[] = [...KOMMUNAL, ...FURU, ...TEAK, ...BESTEMOR, ...FELLES, ...SAER, ...ASTRID]
 
 export const FURNI: Record<string, FurniDef> = Object.fromEntries(CATALOG.map((def) => [def.id, def]))
 
@@ -47,5 +50,8 @@ export const FAMILIES: { id: FurniFamily; name: string }[] = [
   { id: 'furu', name: 'Furuhytta' },
   { id: 'teak', name: 'Teak fra 60-tallet' },
   { id: 'bestemor', name: 'Bestemors stue' },
-  { id: 'felles', name: 'Felles' },
+  { id: 'felles', name: 'Tekstil og grønt' },
+  { id: 'saer', name: 'Særstykker' },
+  { id: 'kommunal', name: 'Kommunens standard' },
+  { id: 'astrid', name: 'Astrids ting' },
 ]

@@ -1,4 +1,5 @@
 import type { LifetimeStats } from './game'
+import type { StoryId } from './home'
 import type { ShiftId } from './roster'
 import type { SkillId } from './staff'
 import type { ModifierDelta } from './upgrades'
@@ -35,6 +36,8 @@ export interface Resident {
   /** Spillminutt for innkomst og planlagt utskrivning. */
   admittedAt: number
   dischargeAt: number
+  /** Satt på hovedpersonene, som bor fast. */
+  story?: StoryId
 }
 
 export type WardTypeId = 'sykehjem' | 'demens' | 'korttid' | 'bofellesskap' | 'lindrende'

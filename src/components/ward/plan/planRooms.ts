@@ -1,9 +1,15 @@
+import { FURNI } from '@/furni/catalog'
+import { FLOOR_BY_ID } from '@/furni/surfaces'
+import { TILE } from '@/furni/types'
 import type { WardTypeId } from '@/types'
+import { emitFurni } from '../furni/render'
+import { surfaceDeco } from '../furni/surfaces'
+import { BATH, drawBath } from './bath'
 import type { PlanRoom } from './floorPlan'
 import {
-  armchair, bed, binders, blend, box, C, cabinet, chair, checker, counter, darken, doorFronts, drawerFronts, drawPicture, drawWindow,
+  armchair, binders, blend, box, C, cabinet, chair, checker, counter, darken, doorFronts, drawerFronts, drawPicture, drawWindow,
   faces, floorLamp, fruitBowl, lighten, monitor, mug, officeChair, onPlaneX, onPlaneY, papers, planks, plant, poly, quad, roundRect, rug,
-  sofa, steam, table, tableLamp, tiles, WALL_H, type Ctx, type Deco, type Scene,
+  sofa, steam, table, tiles, WALL_H, type Ctx, type Deco, type Scene,
 } from './planKit'
 
 /**
@@ -32,13 +38,7 @@ const FABRIC: Record<WardTypeId, string> = {
 }
 
 const DUVETS = ['#8FB3A2', '#C9A0A8', '#9DB4CF', '#D8B878', '#B3A2C9', '#A9C29B', '#D49B7E']
-const RUGS: [string, string][] = [
-  ['#C8DAD9', 'rgba(43,91,108,0.35)'],
-  ['#E6CFC0', 'rgba(150,70,50,0.35)'],
-  ['#D9D3E6', 'rgba(110,90,130,0.35)'],
-  ['#E9DDB4', 'rgba(150,110,30,0.35)'],
-  ['#CFE0C8', 'rgba(60,110,70,0.35)'],
-]
+const CURTAINS = ['#E7C9AE', '#C9DCCF', '#D9C9E0', '#E9D9A8']
 
 function fillFloor(sc: Scene, r: PlanRoom, base: string, pattern: Deco): void {
   poly(sc.ctx, quad(sc.v, r.x, r.y, r.w, r.h), base)
@@ -46,8 +46,8 @@ function fillFloor(sc: Scene, r: PlanRoom, base: string, pattern: Deco): void {
 }
 
 /** Vindu i nordveggen (planet y = 0). */
-function northWindow(sc: Scene, x0: number, w: number, curtain?: string): void {
-  sc.wallDecor.push(() => onPlaneY(sc.ctx, sc.v, 0, WALL_H, () => drawWindow(sc.ctx, sc.L, sc.time, x0 * 100, zc(1.95), w * 100, 100, curtain)))
+function northWindow(sc: Scene, x0: number, w: number, curtain?: string, fjord = false): void {
+  sc.wallDecor.push(() => onPlaneY(sc.ctx, sc.v, 0, WALL_H, () => drawWindow(sc.ctx, sc.L, sc.time, x0 * 100, zc(1.95), w * 100, 100, curtain, { fjord })))
   sc.box(x0 - 0.1, 0, 0.9, w + 0.2, 0.12, 0.05, C.white, { whole: true, bias: -1 })
 }
 
@@ -82,82 +82,22 @@ function drawClock(ctx: Ctx, cx: number, cy: number, r: number, minuteOfDay: num
 // Beboerrom
 // ---------------------------------------------------------------------------
 
-function residentRoom(sc: Scene, r: PlanRoom, ctx: RoomContext): void {
-  const X = r.x
-  const Y = r.y
+function residentRoom(sc: Scene, r: PlanRoom): void {
+  const design = r.design
+  if (!design) return
   const bedNo = r.bed ?? 1
   const north = r.side === 'nord'
-  const fabric = FABRIC[ctx.ward]
-  const duvet = DUVETS[bedNo % DUVETS.length]
-  const [rugFill, rugBorder] = RUGS[bedNo % RUGS.length]
-  fillFloor(sc, r, '#D9B98C', planks())
-
-  // Badet i hjørnet: fliser, toalett og vask bak en halvvegg
-  const by = north ? 0 : 2.9
-  poly(sc.ctx, quad(sc.v, X + 1.72, Y + by, 1.08, 1.3, 0.002), '#D3E3E8')
-  sc.floor(X + 1.72, Y + by, 1.08, 1.3, tiles(36, 'rgba(43,91,108,0.16)'))
-  sc.box(X + 1.72, Y + (north ? 0 : 2.9), 0, 0.07, north ? 1.3 : 0.75, 1.0, C.wallSide, { whole: true })
+  const towel = DUVETS[bedNo % DUVETS.length]
+  sc.floor(r.x, r.y, r.w, r.h, surfaceDeco(FLOOR_BY_ID[design.floor]), 0.001)
+  drawBath(sc, r.x + r.w - BATH, north ? r.y : r.y + r.h - BATH, north, towel)
   if (north) {
-    // Vask med speil på nordveggen, toalett ved siden av
-    sc.box(X + 1.9, Y + 0.02, 0.62, 0.4, 0.3, 0.14, '#FFFFFF', { whole: true })
-    sc.wallDecor.push(() =>
-      onPlaneY(sc.ctx, sc.v, 0, WALL_H, () => {
-        const c = sc.ctx
-        c.fillStyle = '#F4EEE2'
-        roundRect(c, (X + 1.92) * 100, zc(1.75), 36, 62, 5)
-        c.fill()
-        c.fillStyle = '#BFDDE6'
-        roundRect(c, (X + 1.92) * 100 + 4, zc(1.75) + 4, 28, 54, 3)
-        c.fill()
-        c.fillStyle = 'rgba(255,255,255,0.6)'
-        c.fillRect((X + 1.92) * 100 + 8, zc(1.75) + 8, 5, 30)
-        // Håndkle på knagg
-        c.fillStyle = duvet
-        roundRect(c, (X + 2.45) * 100, zc(1.5), 20, 52, 4)
-        c.fill()
-      }),
-    )
-    sc.box(X + 2.38, Y + 0.08, 0, 0.32, 0.18, 0.72, '#FBFBF7', { whole: true })
-    sc.box(X + 2.36, Y + 0.26, 0, 0.36, 0.42, 0.38, '#FFFFFF', { whole: true })
-  } else {
-    sc.box(X + 2.4, Y + 3.3, 0, 0.32, 0.18, 0.72, '#FBFBF7', { whole: true })
-    sc.box(X + 2.38, Y + 3.48, 0, 0.36, 0.42, 0.38, '#FFFFFF', { whole: true })
-    sc.box(X + 1.86, Y + 3.0, 0.62, 0.4, 0.3, 0.14, '#FFFFFF', { whole: true })
-    sc.box(X + 2.0, Y + 3.05, 0, 0.12, 0.12, 0.62, '#E3E7E8', { whole: true })
+    northWindow(sc, r.x + 0.2, 1.05, CURTAINS[bedNo % CURTAINS.length], true)
   }
-
-  // Seng med hodegavlen mot nord, nattbord med lampe og et bilde av familien
-  const bedY = Y + (north ? 0.35 : 0.8)
-  bed(sc, X + 0.2, bedY, duvet)
-  sc.box(X + 1.25, bedY - 0.02, 0, 0.4, 0.4, 0.5, C.oak, { whole: true, front: drawerFronts(2) })
-  tableLamp(sc, X + 1.38, bedY + 0.12, 0.5)
-  mug(sc, X + 1.5, bedY + 0.22, 0.5, bedNo % 2 ? '#C2566A' : '#2B5B6C', 0.08)
-
-  // Teppe midt på gulvet
-  sc.floor(X, Y, r.w, r.h, (c) => rug(c, 118, north ? 250 : 190, 140, 100, rugFill, rugBorder))
-
-  // Lenestol med en bok eller kaffekopp ved siden av
-  const [sx, sy] = r.spots.stol
-  armchair(sc, sx, sy, 's', fabric, bedNo % 2 ? '#E9C46A' : '#F1E3C4')
-  sc.box(sx - 0.72, sy - 0.12, 0, 0.3, 0.3, 0.44, C.oakDark, { whole: true })
-  mug(sc, sx - 0.64, sy - 0.02, 0.44, '#F7F5F0', 0.09)
-
-  if (north) {
-    northWindow(sc, X + 0.38, 1.05, bedNo % 3 === 0 ? '#D9C9E0' : bedNo % 3 === 1 ? '#E7C9AE' : '#C9DCCF')
-    // Kommode ved veggen mot korridoren, med bilder og en plante
-    sc.box(X + 0.15, Y + 3.1, 0, 0.42, 0.8, 0.7, C.oak, { whole: true, side: drawerFronts(3) })
-    plant(sc, X + 0.36, Y + 3.3, 0.7, 0.7, bedNo % 2 ? '#E9897A' : null)
-    sc.box(X + 0.3, Y + 3.62, 0.7, 0.05, 0.2, 0.22, '#9A7650', { whole: true })
-    northPicture(sc, X + 1.5, 1.3, 0.2, 0.26, bedNo)
-  } else {
-    // Kommode langs veggen mot naboen
-    sc.box(X + 0.1, Y + 3.0, 0, 0.42, 0.9, 0.7, C.oak, { whole: true, side: drawerFronts(3) })
-    plant(sc, X + 0.3, Y + 3.2, 0.7, 0.7, bedNo % 2 ? '#E9C46A' : null)
-    sc.box(X + 0.26, Y + 3.56, 0.7, 0.05, 0.22, 0.24, '#9A7650', { whole: true })
-    // Garderobeknagger og en rullator-plass ved døra
-    sc.box(X + 2.3, Y + 0.1, 0, 0.42, 0.34, 0.86, C.oakDark, { whole: true, front: doorFronts(1, 'rgba(60,40,20,0.4)') })
+  for (const p of design.placements) {
+    const def = FURNI[p.id]
+    if (def) emitFurni(sc, def, r.x + p.x * TILE, r.y + p.y * TILE, p.rot)
   }
-  sc.pendants.push({ x: X + 1.35, y: Y + 2.1, on: 1 })
+  sc.pendants.push({ x: r.x + 1.35, y: r.y + 2.1, on: 1 })
 }
 
 // ---------------------------------------------------------------------------
@@ -605,7 +545,7 @@ function meetingRoom(sc: Scene, r: PlanRoom, ctx: RoomContext): void {
 export function furnishRoom(sc: Scene, r: PlanRoom, ctx: RoomContext): void {
   switch (r.kind) {
     case 'beboer':
-      return residentRoom(sc, r, ctx)
+      return residentRoom(sc, r)
     case 'kjokken':
       return kitchen(sc, r)
     case 'spisestue':

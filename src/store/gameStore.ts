@@ -4,6 +4,8 @@ import { BALANCE } from '@/data/balance'
 import { SHOP_BY_ID } from '@/data/economy'
 import * as actions from '@/engine/actions'
 import type { ActionResult, ProfileInput, SaveSummary } from '@/engine/actions'
+import * as home from '@/engine/home'
+import { HOUSE_BY_ID } from '@/data/house'
 import { migrateGameState } from '@/engine/migrate'
 import { catchUp, createInitialState, STATE_VERSION } from '@/engine/simulation'
 import { modifiersFor, slotsFor } from '@/engine/modifiers'
@@ -15,12 +17,15 @@ import type {
   BannerId,
   DilemmaResolution,
   GameState,
+  HouseProjectId,
   Reward,
   OfflineReport,
+  RoomDesign,
   Settings,
   ShiftId,
   SkillId,
   StaffId,
+  StoryId,
   UpgradeId,
   WardTypeId,
 } from '@/types'
@@ -42,10 +47,16 @@ interface GameStore {
   game: GameState
   offlineReport: OfflineReport | null
   toasts: Toast[]
+  /**
+   * Ro: spilleren innreder et rom eller hører på en historie. Motoren står
+   * stille imens, og tiden hentes inn etterpå så ingenting går tapt.
+   */
+  calm: boolean
   /** Aktiv demo-reklame (vises som overlay). */
   ad: AdRequest | null
 
   tick: (nowMs: number) => void
+  setCalm: (calm: boolean) => void
   dismissOfflineReport: () => void
   toast: (text: string, tone?: ToastTone) => void
   dismissToast: (id: number) => void
@@ -65,6 +76,14 @@ interface GameStore {
   applyTemplate: (id: string) => void
   deleteTemplate: (id: string) => void
   buyUpgrade: (id: UpgradeId) => boolean
+  buildHouse: (id: HouseProjectId) => boolean
+  buyFurni: (id: string) => boolean
+  buySurface: (id: string) => boolean
+  /** Lagrer innredningen av et rom. */
+  furnishRoom: (bed: number, design: RoomDesign) => boolean
+  startChapter: (id: StoryId) => boolean
+  /** Viser fram rommet. Returnerer belønningen, eller null hvis ønsket ikke er oppfylt. */
+  finishChapter: (id: StoryId) => Reward | null
   resolveDilemma: (uid: number, optionId: string) => DilemmaResolution | null
   startCourse: (staffId: StaffId, skill: SkillId) => boolean
   skipCourse: (staffId: StaffId) => boolean
@@ -216,9 +235,24 @@ export const useGame = create<GameStore>()(
         game: createInitialState(Date.now()),
         offlineReport: null,
         toasts: [],
+        calm: false,
         ad: null,
 
+        setCalm: (calm) => {
+          if (calm === get().calm) return
+          if (calm) {
+            // Ta med alt fram til nå, så pausen begynner på rett sted.
+            get().tick(Date.now())
+            set({ calm: true })
+            return
+          }
+          // Tiden mens man innredet hentes inn uten fraværsrapport.
+          set({ calm: false, game: catchUp(get().game, Date.now()).state })
+          flushSave()
+        },
+
         tick: (nowMs) => {
+          if (get().calm) return
           const game = get().game
           const { state, report } = catchUp(game, nowMs)
           // Mellom hele simuleringssteg er tilstanden uendret – da rører vi ingenting.
@@ -290,6 +324,16 @@ export const useGame = create<GameStore>()(
         deleteTemplate: (id) => void run(actions.deleteTemplate(get().game, id)),
 
         buyUpgrade: (id) => run(actions.buyUpgrade(get().game, id), 'cup') !== null,
+        buildHouse: (id) => {
+          const r = run(actions.buildHouse(get().game, id), 'cup')
+          if (r?.stageDone) get().toast(`${HOUSE_BY_ID[id].name}: «${r.stageDone}» er ferdig!`, 'good')
+          return r !== null
+        },
+        buyFurni: (id) => run(home.buyFurni(get().game, id), 'cup') !== null,
+        buySurface: (id) => run(home.buySurface(get().game, id), 'cup') !== null,
+        furnishRoom: (bed, design) => run(home.furnishRoom(get().game, bed, design), 'stamp') !== null,
+        startChapter: (id) => run(home.startChapter(get().game, id), 'paper') !== null,
+        finishChapter: (id) => run(home.finishChapter(get().game, id), 'fanfare')?.reward ?? null,
 
         resolveDilemma: (uid, optionId) => run(actions.resolveDilemma(get().game, uid, optionId), 'stamp')?.resolution ?? null,
 

@@ -1,4 +1,6 @@
+import { standardDesign, type RoomDesign } from '@/furni/designs'
 import type { WardTypeId } from '@/types'
+import { roomGuide, type RoomGuide } from './roomGuide'
 
 /**
  * Planløsningen for én etasje: en korridor med fellesrom i vest og ett rom per
@@ -39,6 +41,9 @@ export interface PlanRoom {
   bed?: number
   /** Navngitte plasser i rommet: seng, stol, seter rundt bordet osv. */
   spots: Record<string, Pt>
+  /** Innredningen, og hvordan den brukes. Bare beboerrom. */
+  design?: RoomDesign
+  guide?: RoomGuide
 }
 
 export interface FloorPlan {
@@ -53,6 +58,8 @@ export interface FloorPlan {
   byId: Record<string, PlanRoom>
   /** Østkanten av det som er bygd – kameraet rammer inn hit. */
   builtW: number
+  /** Endres når noe i et rom er flyttet, så kartet vet når det må tegnes på nytt. */
+  signature: string
 }
 
 /** Så mange beboerrom er det plass til i en fløy. */
@@ -86,12 +93,10 @@ export const LOUNGE_SEATS = 6
  * Plasser i et rom, gitt romlokalt: a langs korridoren (øst) og b fra
  * nordveggen og sørover. De følger møblene i plan/planRooms.ts.
  */
-function spotsFor(kind: RoomKind, side: 'nord' | 'sor'): Record<string, Pt> {
+function spotsFor(kind: RoomKind): Record<string, Pt> {
   switch (kind) {
+    // Beboerrommene følger møblene spilleren har satt ut (se roomGuide.ts).
     case 'beboer':
-      return side === 'nord'
-        ? { seng: [0.67, 1.35], stol: [2.15, 2.4], besok: [1.9, 3.35], inne: [1.3, 3.2] }
-        : { seng: [0.67, 1.8], stol: [2.15, 1.55], besok: [1.9, 2.5], inne: [1.45, 1.15] }
     case 'tomt':
       return {}
     case 'vaktrom':
@@ -132,7 +137,7 @@ function makeRoom(
   const y = side === 'nord' ? 0 : ROOM_DEPTH + CORRIDOR_H
   const h = ROOM_DEPTH
   const spots: Record<string, Pt> = {}
-  for (const [name, [a, b]] of Object.entries(spotsFor(kind, side))) spots[name] = [x + a, y + b]
+  for (const [name, [a, b]] of Object.entries(spotsFor(kind))) spots[name] = [x + a, y + b]
   const doorX = kind === 'beboer' || kind === 'tomt' ? x + w * 0.5 : x + Math.min(w - 0.9, Math.max(0.9, w * 0.5))
   return {
     id,
@@ -151,7 +156,7 @@ function makeRoom(
 
 export const bedRoomId = (bed: number): string => `rom${bed}`
 
-export function buildFloorPlan(wardType: WardTypeId, beds: number): FloorPlan {
+export function buildFloorPlan(wardType: WardTypeId, beds: number, designs: Record<string, RoomDesign> = {}): FloorPlan {
   const built = Math.max(0, Math.min(MAX_BEDS, Math.round(beds)))
   const rooms: PlanRoom[] = []
   let x = 0
@@ -169,7 +174,15 @@ export function buildFloorPlan(wardType: WardTypeId, beds: number): FloorPlan {
     const col = Math.floor((bed - 1) / 2)
     const side = bed % 2 === 1 ? 'nord' : 'sor'
     const isBuilt = bed <= built
-    rooms.push(makeRoom(bedRoomId(bed), isBuilt ? 'beboer' : 'tomt', isBuilt ? `Rom ${bed}` : 'Byggetomt', COMMON_W + col * BED_ROOM_W, BED_ROOM_W, side, bed))
+    const room = makeRoom(bedRoomId(bed), isBuilt ? 'beboer' : 'tomt', isBuilt ? `Rom ${bed}` : 'Byggetomt', COMMON_W + col * BED_ROOM_W, BED_ROOM_W, side, bed)
+    if (isBuilt) {
+      room.design = designs[bed] ?? standardDesign(bed)
+      room.guide = roomGuide(bed, room.design, room.x, room.y)
+      if (room.guide.bed) room.spots.seng = room.guide.bed.at
+      if (room.guide.chair) room.spots.stol = room.guide.chair.at
+      room.spots.inne = room.guide.stand
+    }
+    rooms.push(room)
   }
   const w = COMMON_W + (MAX_BEDS / 2) * BED_ROOM_W
   const builtCols = Math.ceil(built / 2)
@@ -183,6 +196,7 @@ export function buildFloorPlan(wardType: WardTypeId, beds: number): FloorPlan {
     rooms,
     byId: Object.fromEntries(rooms.map((r) => [r.id, r])),
     builtW: COMMON_W + builtCols * BED_ROOM_W,
+    signature: rooms.map((r) => (r.design ? `${r.design.wall}.${r.design.floor}.${r.design.placements.map((p) => `${p.id}${p.x}${p.y}${p.rot}`).join('')}` : '')).join('|'),
   }
 }
 
@@ -203,17 +217,17 @@ export function doorPoints(plan: FloorPlan, room: PlanRoom, lane = 0): { inside:
  * `lane` forskyver figuren litt sidelengs i korridoren, så ikke alle går på én linje.
  */
 export function routeBetween(plan: FloorPlan, from: Pt, fromRoom: string | null, to: Pt, toRoom: string | null, lane = 0): Pt[] {
-  if (fromRoom === toRoom) return [to]
-  const path: Pt[] = []
   const a = fromRoom ? plan.byId[fromRoom] : null
   const b = toRoom ? plan.byId[toRoom] : null
+  if (fromRoom === toRoom) return [...(a?.guide?.walk(from, to) ?? []), to]
+  const path: Pt[] = []
   if (a) {
     const d = doorPoints(plan, a, lane)
-    path.push(d.inside, d.outside)
+    path.push(...(a.guide?.walk(from, d.inside) ?? []), d.inside, d.outside)
   }
   if (b) {
     const d = doorPoints(plan, b, lane)
-    path.push(d.outside, d.inside)
+    path.push(d.outside, d.inside, ...(b.guide?.walk(d.inside, to) ?? []))
   }
   path.push(to)
   // Punktet vi allerede står på trenger vi ikke gå til.

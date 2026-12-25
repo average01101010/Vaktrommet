@@ -93,8 +93,8 @@ export interface LeafPart extends PartBase {
 
 export type Part = BoxPart | CylPart | FrustumPart | PrismPart | ExtrudePart | LeafPart
 
-export type FurniFamily = 'furu' | 'teak' | 'bestemor' | 'felles'
-export type FurniKind = 'seng' | 'stol' | 'nattbord' | 'lampe' | 'kommode' | 'plante' | 'teppe'
+export type FurniFamily = 'kommunal' | 'furu' | 'teak' | 'bestemor' | 'felles' | 'saer' | 'astrid'
+export type FurniKind = 'seng' | 'stol' | 'nattbord' | 'lampe' | 'kommode' | 'plante' | 'teppe' | 'musikk' | 'pynt'
 
 export interface FurniDef {
   /** Fast ID – `familie.navn`. Endres aldri etter at møbelet er lagt ut. */

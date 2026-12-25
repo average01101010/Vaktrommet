@@ -109,8 +109,8 @@ export class Scene {
     public L: Light,
   ) {}
 
-  add(depth: number, draw: () => void): void {
-    this.items.push({ depth, draw })
+  add(depth: number, draw: () => void, cx?: number, cy?: number): void {
+    this.items.push({ depth, draw, cx, cy })
   }
 
   /** Er punktet i nærheten av bildet? Sparer tegning når man har zoomet inn. */
@@ -339,11 +339,47 @@ export const papers = (seed = 0): Deco => (ctx, w, h) => {
 
 // ---------- Vinduer og bilder (på en veggflate) ----------
 
+/** Fjorden nederst i vinduet, med Skarvøya og fyret. `beacon`: fyret blinker tre ganger om natta. */
+function drawFjord(ctx: Ctx, L: Light, time: number, x0: number, top: number, w: number, h: number, beacon: boolean): void {
+  const sea = top + h * 0.72
+  ctx.fillStyle = blend(blend('#6FA3B5', '#8C7F95', L.warm), '#152241', L.night)
+  ctx.fillRect(x0, sea, w, h)
+  ctx.fillStyle = `rgba(255,255,255,${0.34 - 0.22 * L.night})`
+  for (let i = 0; i < 7; i++) {
+    const y = sea + 5 + ((i * 11) % (h * 0.26))
+    const x = x0 + ((i * 37 + time * (2 + (i % 3))) % (w + 20)) - 10
+    ctx.fillRect(x, y, 9 + (i % 3) * 4, 1.6)
+  }
+  // Skarvøya: et svaberg med et hvitt fyr
+  const ix = x0 + w * 0.7
+  ctx.fillStyle = blend('#6E8278', '#1B2A44', L.night)
+  ctx.beginPath()
+  ctx.ellipse(ix, sea + 1, w * 0.13, 6, 0, Math.PI, 0)
+  ctx.fill()
+  ctx.fillStyle = blend('#FBF8F1', '#8C96AE', L.night)
+  ctx.fillRect(ix - 2.4, sea - 20, 4.8, 16)
+  ctx.fillStyle = blend('#C2453B', '#6B3A44', L.night)
+  ctx.fillRect(ix - 3, sea - 24, 6, 5)
+  if (beacon && L.night > 0.35) {
+    // Tre blink, så en lang pause
+    const t = time % 7
+    const on = [0, 0.8, 1.6].some((s) => t > s && t < s + 0.4)
+    if (on) {
+      const g = ctx.createRadialGradient(ix, sea - 21, 0, ix, sea - 21, 34)
+      g.addColorStop(0, 'rgba(255,240,190,1)')
+      g.addColorStop(0.25, 'rgba(255,226,150,0.6)')
+      g.addColorStop(1, 'rgba(255,226,150,0)')
+      ctx.fillStyle = g
+      ctx.fillRect(ix - 34, sea - 55, 68, 68)
+    }
+  }
+}
+
 /**
  * Vindu med himmel, sprosser og gardiner, tegnet i veggflatens koordinater.
  * Himmelen følger døgnet: skyer og åser om dagen, måne og stjerner om natta.
  */
-export function drawWindow(ctx: Ctx, L: Light, time: number, x0: number, top: number, w: number, h: number, curtain = '#E7C9AE'): void {
+export function drawWindow(ctx: Ctx, L: Light, time: number, x0: number, top: number, w: number, h: number, curtain = '#E7C9AE', view: { fjord?: boolean; beacon?: boolean } = {}): void {
   ctx.fillStyle = C.white
   roundRect(ctx, x0 - 9, top - 9, w + 18, h + 18, 6)
   ctx.fill()
@@ -401,6 +437,7 @@ export function drawWindow(ctx: Ctx, L: Light, time: number, x0: number, top: nu
     ctx.closePath()
     ctx.fill()
   }
+  if (view.fjord) drawFjord(ctx, L, time, x0, top, w, h, view.beacon ?? false)
   ctx.restore()
   ctx.fillStyle = C.white
   ctx.fillRect(x0 + w / 2 - 3.5, top, 7, h)

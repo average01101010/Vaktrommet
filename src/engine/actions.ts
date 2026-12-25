@@ -41,6 +41,7 @@ import { fillText } from './dilemmas'
 import { migrateGameState } from './migrate'
 import { maxSkillLevelFor, modifiersFor, slotsFor } from './modifiers'
 import { syncResidents } from './residents'
+import { settleStoryResidents } from './rooms'
 import { qualityIndex, wardDriftScore } from './scoring'
 import { rand, randInt } from './rng'
 import {
@@ -1288,6 +1289,7 @@ export function rotateWard(state: GameState, choice: RotationChoice): ActionResu
   // ---- Beboere etter den nye avdelingens profil, og et første turnusforslag ----
   d.residents = []
   syncResidents(d, modifiersFor(d), true)
+  settleStoryResidents(d)
   for (const shift of SHIFT_ORDER) fillShift(d, shift)
 
   d.events = []

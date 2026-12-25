@@ -2,15 +2,18 @@ import { P, poly, quad, Scene, type Ctx } from '../plan/planKit'
 import { drawFigure } from '../scene/character'
 import { lighting } from '../scene/draw'
 import type { View } from '../scene/iso'
-import { RESIDENT_STYLE } from './drawRoom'
-import { emitFurni, footprintOf, LIFT, liePoint, sitPoint } from './render'
-import { TILE, type FurniDef, type Rot } from './types'
+import { STORY_STYLES } from '../scene/storyStyles'
+import { footprintOf, liePoint, sitPoint } from '@/furni/geometry'
+import { emitFurni, LIFT } from './render'
+import { TILE, type FurniDef, type Rot } from '@/furni/types'
 
 /**
  * Miniatyrer og kontaktark. Begge tegnes av spillet selv, med samme kode som
  * rommet, så bildet i butikken alltid er det møbelet man får, og nye møbler
  * kan kontrolleres i alle retninger uten at noen lager grafikk for hånd.
  */
+const RESIDENT_STYLE = STORY_STYLES.astrid
+
 interface CellOptions {
   night?: boolean
   figure?: boolean

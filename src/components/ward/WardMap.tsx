@@ -5,6 +5,7 @@ import { sound } from '@/services/sound'
 import type { WardTypeId } from '@/types'
 import type { AgentInput } from './scene/agents'
 import { fitCamera as fitPlan, panBy, PlanRenderer, toWorld, type Camera } from './plan/drawPlan'
+import type { RoomDesign } from '@/types'
 import { bedRoomId, buildFloorPlan, roomAt, type FloorPlan, type PlanRoom } from './plan/floorPlan'
 import { PlanCrowd, type PlanResidentInput } from './plan/planAgents'
 
@@ -21,6 +22,10 @@ export interface WardMapProps {
   avgStress: number
   /** Romnumre der beboeren har en sak på korktavla. */
   flaggedRooms: number[]
+  /** Romnumre der en hovedperson har noe å fortelle. */
+  heartRooms: number[]
+  /** Innredningen av hvert beboerrom. */
+  rooms: Record<string, RoomDesign>
   /** Antall lapper på korktavla. */
   notes: number
   selected: string | null
@@ -51,7 +56,7 @@ export function WardMap(props: WardMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const latest = useRef(props)
   latest.current = props
-  const plan = useMemo(() => buildFloorPlan(props.wardType, props.beds), [props.wardType, props.beds])
+  const plan = useMemo(() => buildFloorPlan(props.wardType, props.beds, props.rooms), [props.wardType, props.beds, props.rooms])
   const planRef = useRef(plan)
   planRef.current = plan
   const api = useRef<{ zoom: (factor: number) => void; fit: () => void } | null>(null)
@@ -160,15 +165,21 @@ export function WardMap(props: WardMapProps) {
         moved = 99
       }
     }
+    let tapped: { x: number; y: number } | null = null
     const up = (e: PointerEvent) => {
       const at = pointers.get(e.pointerId)
       pointers.delete(e.pointerId)
       pinch = 0
-      if (at && pointers.size === 0 && moved <= 6) {
-        const [wx, wy] = toWorld(cam, w, h, at.x, at.y)
-        const room = roomAt(planRef.current, wx, wy)
-        if (room) latest.current.onRoom(room)
-      }
+      tapped = at && pointers.size === 0 && moved <= 6 ? at : null
+    }
+    // Rommet åpnes på klikket, ikke når fingeren slippes: ellers treffer klikket
+    // bakgrunnen til arket som nettopp kom opp, og lukker det igjen.
+    const click = () => {
+      if (!tapped) return
+      const [wx, wy] = toWorld(cam, w, h, tapped.x, tapped.y)
+      tapped = null
+      const room = roomAt(planRef.current, wx, wy)
+      if (room) latest.current.onRoom(room)
     }
     const cancel = (e: PointerEvent) => {
       pointers.delete(e.pointerId)
@@ -194,6 +205,7 @@ export function WardMap(props: WardMapProps) {
     canvas.addEventListener('pointerdown', down)
     canvas.addEventListener('pointermove', move)
     canvas.addEventListener('pointerup', up)
+    canvas.addEventListener('click', click)
     canvas.addEventListener('pointercancel', cancel)
     canvas.addEventListener('wheel', wheel, { passive: false })
     canvas.addEventListener('keydown', key)
@@ -251,6 +263,7 @@ export function WardMap(props: WardMapProps) {
         minuteOfDay: mod,
         time: reduced ? time * 0.4 : time,
         flagged: new Set(p.flaggedRooms.map(bedRoomId)),
+        hearts: new Set(p.heartRooms.map(bedRoomId)),
         notes: p.notes,
         selected: p.selected,
         followed: p.followed,
@@ -270,6 +283,7 @@ export function WardMap(props: WardMapProps) {
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', up)
+      canvas.removeEventListener('click', click)
       canvas.removeEventListener('pointercancel', cancel)
       canvas.removeEventListener('wheel', wheel)
       canvas.removeEventListener('keydown', key)

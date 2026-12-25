@@ -1,4 +1,5 @@
 import { DILEMMA_BY_ID } from '@/data/dilemmas'
+import { STORIES } from '@/data/stories'
 import { PROFESSIONS } from '@/data/professions'
 import { RESIDENT_PROFILES } from '@/data/residents'
 import { meetingCooldown } from '@/engine/actions'
@@ -19,6 +20,8 @@ interface RoomSheetProps {
   /** Be kameraet følge en figur: `b<beboer-id>` eller `a<ansatt-id>`. */
   onFollow: (key: string) => void
   onEnterVaktrom: () => void
+  /** Åpne rommet på nært hold for å innrede det. */
+  onFurnish: (bed: number) => void
   onOpenAvvik: () => void
   onNavigate: (tab: TabId) => void
 }
@@ -35,7 +38,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** Det som åpnes når du trykker på et rom på avdelingskartet. */
-export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onOpenAvvik, onNavigate }: RoomSheetProps) {
+export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onFurnish, onOpenAvvik, onNavigate }: RoomSheetProps) {
   const game = useGameState()
   const shift = useCurrentShift()
   const ev = useShiftEvaluation(shift)
@@ -67,10 +70,15 @@ export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onOpenAvvik
       return (
         <Sheet open onClose={onClose} title={`Rom ${room.bed} · Ledig`}>
           <p className="text-[13.5px] leading-snug text-blekk-2">Rommet er vasket og klart. Neste beboer flytter inn ved neste vaktskifte.</p>
+          <button className="knapp knapp-primar mt-4 w-full" onClick={go(() => onFurnish(room.bed!))}>
+            Innred rommet
+          </button>
         </Sheet>
       )
     }
     const profile = RESIDENT_PROFILES[resident.profile]
+    const story = resident.story ? STORIES[resident.story] : null
+    const memories = story ? story.chapters.slice(0, game.stories[story.id].done.length).map((c) => c.memory) : []
     const daysIn = Math.max(1, Math.floor((game.minute - resident.admittedAt) / MIN_PER_DAY) + 1)
     const daysLeft = Math.max(0, Math.ceil((resident.dischargeAt - game.minute) / MIN_PER_DAY))
     const cases = game.dilemmas.active.filter((a) => a.subject?.residentId === resident.id)
@@ -80,15 +88,28 @@ export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onOpenAvvik
         <div className="flex items-start gap-3">
           <span className="mt-0.5 h-10 w-1.5 shrink-0 rounded-full" style={{ background: profile.color }} />
           <div className="min-w-0">
-            <div className="text-[14.5px] font-extrabold">{profile.name}</div>
-            <p className="mt-0.5 text-[13px] leading-snug text-blekk-2">{profile.description}</p>
+            <div className="text-[14.5px] font-extrabold">{story ? `${story.age} år · ${profile.name}` : profile.name}</div>
+            <p className="mt-0.5 text-[13px] leading-snug text-blekk-2">{story ? story.about : profile.description}</p>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Fact label="Pleietyngde">{level}</Fact>
           <Fact label="Bodd her">{daysIn} døgn</Fact>
-          <Fact label="Planlagt ut">{daysLeft === 0 ? 'i dag' : `om ${daysLeft} d`}</Fact>
+          <Fact label={story ? 'Opphold' : 'Planlagt ut'}>{story ? 'Bor her fast' : daysLeft === 0 ? 'i dag' : `om ${daysLeft} d`}</Fact>
         </div>
+        {story && memories.length > 0 && (
+          <div className="mt-3 rounded-2xl bg-[#FBF1E6] px-4 py-3">
+            <div className="etikett text-[#C2566A]">Minneboka</div>
+            <ul className="mt-1 space-y-2">
+              {memories.map((m) => (
+                <li key={m.title}>
+                  <div className="hand text-[20px] leading-tight font-bold">{m.title}</div>
+                  <p className="text-[12.5px] leading-snug text-blekk-2">{m.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {cases.length > 0 && (
           <div className="mt-3 rounded-2xl bg-rav-soft/80 px-3.5 py-3">
             <div className="text-[11px] font-bold tracking-wide text-blekk-3 uppercase">På korktavla</div>
@@ -111,9 +132,14 @@ export function RoomSheet({ room, onClose, onFollow, onEnterVaktrom, onOpenAvvik
             </button>
           </div>
         )}
-        <button className="knapp knapp-primar mt-4 w-full" onClick={go(() => onFollow(`b${resident.id}`))}>
-          <Icon name="folk" size={16} /> Følg {resident.name.split(' ')[0]}
-        </button>
+        <div className="mt-4 grid grid-cols-[1.6fr_1fr] gap-2">
+          <button className="knapp knapp-primar" onClick={go(() => onFurnish(resident.room))}>
+            Innred rommet
+          </button>
+          <button className="knapp knapp-flat" onClick={go(() => onFollow(`b${resident.id}`))}>
+            <Icon name="folk" size={16} /> Følg {resident.name.split(' ')[0]}
+          </button>
+        </div>
       </Sheet>
     )
   }

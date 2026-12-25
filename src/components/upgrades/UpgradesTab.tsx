@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { UPGRADE_BY_ID, UPGRADES_BY_TRACK, upgradeCost } from '@/data/upgrades'
-import { upgradeStatus } from '@/engine/actions'
-import { cx, fmtCompact, fmtInt } from '@/lib/format'
+import { HOUSE_PROJECTS, HOUSE_STAGE, houseStage } from '@/data/house'
+import { expectedRates, houseStatus, upgradeStatus } from '@/engine/actions'
+import { cx, fmtCompact, fmtDuration, fmtInt } from '@/lib/format'
 import { useGame } from '@/store/gameStore'
 import { useGameState } from '@/store/selectors'
 import type { UpgradeDef, UpgradeId, UpgradeTrack } from '@/types'
@@ -26,6 +27,7 @@ const TRACKS: Record<UpgradeTrack, { title: string; lead: string; color: string 
 
 export function UpgradesTab() {
   const game = useGameState()
+  const [house, setHouse] = useState(false)
   const [track, setTrack] = useState<UpgradeTrack>('utstyr')
   const [openId, setOpenId] = useState<UpgradeId | null>(null)
   const defs = UPGRADES_BY_TRACK[track]
@@ -38,23 +40,26 @@ export function UpgradesTab() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {/* Sporvelger */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {(['utstyr', 'fag'] as const).map((t) => {
-          const active = t === track
+          const active = !house && t === track
           const cur = t === 'utstyr' ? 'budget' : 'fagpoeng'
           return (
             <button
               key={t}
-              onClick={() => setTrack(t)}
+              onClick={() => {
+                setTrack(t)
+                setHouse(false)
+              }}
               className={cx(
-                'rounded-2xl border px-3.5 py-3 text-left transition-all',
+                'rounded-2xl border px-3 py-3 text-left transition-all',
                 active ? 'border-transparent text-krem shadow-loft' : 'border-blekk/10 bg-papir text-blekk shadow-kort',
               )}
               style={active ? { background: `linear-gradient(135deg, ${TRACKS[t].color}, ${t === 'utstyr' ? '#1E4D40' : '#2B5B6C'})` } : undefined}
             >
               <div className="flex items-center gap-2">
                 <Icon name={t === 'utstyr' ? 'utstyr' : 'fag'} size={18} />
-                <span className="text-[14px] font-extrabold tracking-tight">{TRACKS[t].title}</span>
+                <span className="text-[14px] font-extrabold tracking-tight">{t === 'utstyr' ? 'Utstyr' : 'Fag'}</span>
               </div>
               <Amount kind={cur} className={cx('mt-1.5 text-[13px]', active && '[&_svg]:text-krem/80')}>
                 {cur === 'budget' ? `${fmtCompact(game.resources.budget)} kr` : fmtCompact(game.resources.fagpoeng)}
@@ -62,8 +67,28 @@ export function UpgradesTab() {
             </button>
           )
         })}
+        <button
+          onClick={() => setHouse(true)}
+          className={cx(
+            'rounded-2xl border px-3 py-3 text-left transition-all',
+            house ? 'border-transparent text-krem shadow-loft' : 'border-blekk/10 bg-papir text-blekk shadow-kort',
+          )}
+          style={house ? { background: 'linear-gradient(135deg, #B4612A, #8E3B46)' } : undefined}
+        >
+          <div className="flex items-center gap-2">
+            <Icon name="avdeling" size={18} />
+            <span className="text-[14px] font-extrabold tracking-tight">Huset</span>
+          </div>
+          <span className={cx('mt-1.5 block text-[12px] font-bold', house ? 'text-krem/85' : 'text-blekk-3')}>
+            {HOUSE_PROJECTS.reduce((n, p) => n + game.house[p.id], 0)} nivåer
+          </span>
+        </button>
       </div>
 
+      {house && <HousePanel />}
+
+      {!house && (
+      <>
       <div className="flex items-center justify-between gap-3 px-0.5">
         <p className="text-[12.5px] text-blekk-2">{TRACKS[track].lead}</p>
         <span className="shrink-0 font-mono text-[11px] font-bold text-blekk-3">
@@ -114,6 +139,63 @@ export function UpgradesTab() {
       </div>
 
       <UpgradeSheet id={openId} onClose={() => setOpenId(null)} currency={currency} />
+      </>
+      )}
+    </div>
+  )
+}
+
+/** Husets fellesprosjekter: det endeløse laget. Følger med videre når avdelingen overleveres. */
+function HousePanel() {
+  const game = useGameState()
+  const build = useGame((s) => s.buildHouse)
+  const rates = expectedRates(game)
+  return (
+    <div className="space-y-3">
+      <p className="px-0.5 text-[12.5px] leading-snug text-blekk-2">
+        Det dere bygger her, tilhører hele huset. Det blir stående når du overleverer avdelingen, og det finnes alltid et neste byggetrinn.
+      </p>
+      {HOUSE_PROJECTS.map((def) => {
+        const st = houseStatus(game, def, rates)
+        const stage = houseStage(def, st.level)
+        return (
+          <section key={def.id} className="kort p-4" aria-label={def.name}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-[15.5px] font-extrabold tracking-tight">{def.name}</h3>
+              <span className="shrink-0 font-mono text-[12px] font-bold text-blekk-3">nivå {st.level}</span>
+            </div>
+            <p className="mt-0.5 text-[12.5px] leading-snug text-blekk-2">{def.blurb}</p>
+            <div className="mt-2.5 flex items-center justify-between text-[12px]">
+              <span className="font-bold">
+                Bygges nå: <span className="text-rav-2">{stage.name}</span>
+              </span>
+              <span className="font-mono font-bold text-blekk-3">
+                {stage.into}/{HOUSE_STAGE}
+              </span>
+            </div>
+            <div className="mt-1 flex gap-[3px]" aria-hidden="true">
+              {Array.from({ length: HOUSE_STAGE }, (_, i) => (
+                <span key={i} className={cx('h-2 flex-1 rounded-full', i < stage.into ? 'bg-rav' : 'bg-blekk/10')} />
+              ))}
+            </div>
+            <p className="mt-2 text-[12.5px] font-bold text-skog">{st.level > 0 ? def.describe(st.level) : def.effectText}</p>
+            <button className={cx('knapp mt-3 w-full !py-2.5', st.affordable && !st.locked ? 'knapp-primar' : 'knapp-flat')} disabled={!st.affordable || Boolean(st.locked)} onClick={() => build(def.id)}>
+              {st.locked ? (
+                <>
+                  <Icon name="las" size={14} /> {st.locked}
+                </>
+              ) : (
+                <>
+                  {st.affordable ? 'Bygg videre' : `Klar om ca. ${fmtDuration(st.waitMs)}`}
+                  <Amount kind={def.currency} className={st.affordable ? '[&_svg]:text-krem/80' : ''}>
+                    {fmtCompact(st.cost)}
+                  </Amount>
+                </>
+              )}
+            </button>
+          </section>
+        )
+      })}
     </div>
   )
 }

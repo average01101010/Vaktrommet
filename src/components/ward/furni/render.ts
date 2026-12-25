@@ -1,26 +1,14 @@
 import { darken, faces, lighten, type Deco, type Scene } from '../plan/planKit'
 import { decoFor } from './decos'
 import { cylinder, extrude, foliage, frustum, prism } from './shapes'
-import { TILE, type BoxPart, type Color, type DecoSpec, type FurniDef, type Rot, type V2, type V3 } from './types'
+import { placer } from '@/furni/geometry'
+import { TILE, type BoxPart, type Color, type DecoSpec, type FurniDef, type Rot, type V2 } from '@/furni/types'
 
 /**
  * Setter et møbel inn i scenen. Oppskriften er skrevet uten rotasjon; her
  * snus den i kvarte omdreininger og legges ut i verdenskoordinater, del for
  * del, så møblene sorteres sammen med figurene og alt annet i rommet.
  */
-
-/** Fotavtrykket i ruter etter rotasjon. */
-export const footprintOf = (def: FurniDef, rot: Rot): V2 => (rot % 2 === 0 ? def.size : [def.size[1], def.size[0]])
-
-/** Fra oppskriftens egne mål til verden, for et møbel med hjørnet i (ox, oy). */
-export function placer(def: FurniDef, ox: number, oy: number, rot: Rot) {
-  const W = def.size[0] * TILE
-  const D = def.size[1] * TILE
-  const pt = (x: number, y: number): V2 =>
-    rot === 0 ? [ox + x, oy + y] : rot === 1 ? [ox + D - y, oy + x] : rot === 2 ? [ox + W - x, oy + D - y] : [ox + y, oy + W - x]
-  const dir = (dx: number, dy: number): V2 => (rot === 0 ? [dx, dy] : rot === 1 ? [-dy, dx] : rot === 2 ? [-dx, -dy] : [dy, -dx])
-  return { pt, dir }
-}
 
 export function resolveColor(color: Color, palette: Record<string, string>, tone = 0): string {
   const base = color.startsWith('$') ? (palette[color.slice(1)] ?? '#ff00ff') : color
@@ -155,6 +143,13 @@ export function emitFurni(sc: Scene, def: FurniDef, ox: number, oy: number, rot:
     }
   }
 
+  // Midtpunktet på møbelet, så kartet kan hoppe over det som står langt unna en figur.
+  const [mx, my] = pt((def.size[0] * TILE) / 2, (def.size[1] * TILE) / 2)
+  for (let i = first; i < sc.items.length; i++) {
+    sc.items[i].cx ??= mx
+    sc.items[i].cy ??= my
+  }
+
   if (def.light) {
     const [lx, ly] = pt(def.light.at[0], def.light.at[1])
     sc.lamps.push({ x: lx, y: ly, z: def.light.at[2], r: def.light.r, power: def.light.power, warm: true })
@@ -173,19 +168,4 @@ export function emitFurni(sc: Scene, def: FurniDef, ox: number, oy: number, rot:
       }
     }
   }
-}
-
-/** Hvor en figur sitter på møbelet, i verdenskoordinater. */
-export function sitPoint(def: FurniDef, ox: number, oy: number, rot: Rot): V3 | null {
-  if (!def.sit) return null
-  const [x, y] = placer(def, ox, oy, rot).pt(def.sit.at[0], def.sit.at[1])
-  return [x, y, def.sit.z]
-}
-
-/** Hvor en figur ligger, og hvilken vei hodet peker. */
-export function liePoint(def: FurniDef, ox: number, oy: number, rot: Rot): { at: V3; head: V2 } | null {
-  if (!def.lie) return null
-  const p = placer(def, ox, oy, rot)
-  const [x, y] = p.pt(def.lie.at[0], def.lie.at[1])
-  return { at: [x, y, def.lie.z], head: p.dir(def.lie.head[0], def.lie.head[1]) }
 }
